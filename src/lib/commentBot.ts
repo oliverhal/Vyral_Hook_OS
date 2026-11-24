@@ -8,7 +8,9 @@ import * as youtube from "@/lib/youtube";
 // Jokes, negativity and noise are left alone. Earlier intents are answered
 // first so praise never uses up a video's cap before an app question.
 const REPLY_INTENTS = ["high_intent", "question", "positive"];
-const MAX_POSTS_PER_RUN = 10;
+// Hourly runs from 8:45am to 9:45pm; YouTube's API quota (~190 replies a day
+// per Google project) is the real ceiling, not this.
+const MAX_POSTS_PER_RUN = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function pause(ms: number) {
@@ -77,7 +79,8 @@ export async function runAutoReplies() {
     for (const c of candidates) {
       if (budget <= 0) break;
       if (!account.dryRun && postedToday >= account.maxPerDay) break;
-      if ((perVideo.get(c.videoId) ?? 0) >= account.maxPerVideoDay) continue;
+      // maxPerVideoDay 0 = no per-video limit.
+      if (account.maxPerVideoDay > 0 && (perVideo.get(c.videoId) ?? 0) >= account.maxPerVideoDay) continue;
       const text = c.suggestedReply!.trim();
       // Never post the same line twice in a day — copy-paste replies read as a bot.
       if (usedTexts.has(text.toLowerCase())) continue;

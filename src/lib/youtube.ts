@@ -87,15 +87,24 @@ export async function videoChannelId(videoId: string, accessToken: string): Prom
   return res.items?.[0]?.snippet.channelId ?? null;
 }
 
-export async function listComments(videoId: string, accessToken: string): Promise<YtComment[]> {
-  const res = await yt<{ items: any[] }>("/commentThreads", accessToken, {
-    part: "snippet,replies",
-    videoId,
-    maxResults: "100",
-    order: "relevance",
-    textFormat: "plainText",
-  });
-  return (res.items ?? []).map((t) => {
+/** Top-level comments (with their first replies), up to maxPages × 100, most relevant first. */
+export async function listComments(videoId: string, accessToken: string, maxPages = 5): Promise<YtComment[]> {
+  const items: any[] = [];
+  let pageToken: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const res: { items: any[]; nextPageToken?: string } = await yt("/commentThreads", accessToken, {
+      part: "snippet,replies",
+      videoId,
+      maxResults: "100",
+      order: "relevance",
+      textFormat: "plainText",
+      ...(pageToken && { pageToken }),
+    });
+    items.push(...(res.items ?? []));
+    if (!res.nextPageToken) break;
+    pageToken = res.nextPageToken;
+  }
+  return items.map((t) => {
     const top = t.snippet.topLevelComment.snippet;
     return {
       id: t.snippet.topLevelComment.id,

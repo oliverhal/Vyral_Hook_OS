@@ -309,7 +309,7 @@ function AutoReplyPanel() {
                   ))}
                 </div>
                 <label className="text-xs text-slate-500 flex items-center gap-1">
-                  max/video/day
+                  max/video/day (0 = no limit)
                   <input type="number" min={0} value={a.maxPerVideoDay} onChange={(e) => update(a.id, { maxPerVideoDay: Number(e.target.value) })}
                     className="w-14 rounded-lg border border-slate-200 px-2 py-1 text-slate-800" />
                 </label>

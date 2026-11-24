@@ -378,8 +378,9 @@ model ConnectedAccount {
   autoReply       Boolean   @default(false)
   // When true the bot only drafts (botReplyText) without posting.
   dryRun          Boolean   @default(true)
-  maxPerVideoDay  Int       @default(5)
-  maxPerDay       Int       @default(30)
+  // 0 = no per-video limit
+  maxPerVideoDay  Int       @default(0)
+  maxPerDay       Int       @default(150)
   connectedBy     String?
   lastError       String?
   createdAt       DateTime  @default(now())

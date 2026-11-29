@@ -122,10 +122,9 @@ export interface ViraldeckAccount {
 }
 
 export function programmeApiKey(programme: Programme): string {
-  const envName = PROGRAMMES[programme].apiKeyEnv;
-  const key = process.env[envName];
-  if (!key) throw new Error(`${envName} is not set in this project's environment variables.`);
-  return key;
+  const names = PROGRAMMES[programme].apiKeyEnvs;
+  for (const n of names) if (process.env[n]) return process.env[n] as string;
+  throw new Error(`${names.join(" or ")} is not set in this project's environment variables.`);
 }
 
 export function artieApiKey(): string {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { Programme } from "@/lib/artie/programme";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, RefreshCw, Settings, AlertTriangle, Loader2, Search, Copy, Megaphone, Users, Film, Gift, Wallet, BadgeCheck, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,7 +35,7 @@ const ago = (iso: string | null) => {
   return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 
-export default function ArtieDashboardContent({ initialCycle = "", programme = "artie" }: { initialCycle?: string; programme?: "artie" }) {
+export default function ArtieDashboardContent({ initialCycle = "", programme = "artie" as Programme }: { initialCycle?: string; programme?: Programme }) {
   const api = `/api/${programme}`;
   const [cycleKey, setCycleKey] = useState<string>(initialCycle);
   const [data, setData] = useState<Overview | null>(null);

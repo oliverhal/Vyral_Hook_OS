@@ -18,7 +18,7 @@ export async function getSettings(programme: Programme = "artie") {
   const cfg = PROGRAMMES[programme];
   return prisma.artieSettings.upsert({
     where: { id: cfg.settingsId },
-    create: { id: cfg.settingsId, payrollClient: cfg.payrollClientDefault, ...cfg.defaults },
+    create: { id: cfg.settingsId, payrollClient: cfg.payrollClientDefault, ...cfg.defaults }, // includes threshold/amount/videosPerDay
     update: {},
   });
 }

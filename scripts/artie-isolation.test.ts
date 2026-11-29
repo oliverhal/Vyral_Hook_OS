@@ -14,6 +14,7 @@ const creators = [
   { id: "A", name: "Alpha Creator", accessToken: TOK_A, active: true, ratePerVideo: 99, sheetKey: "a" },
   { id: "B", name: "Bravo Creator", accessToken: TOK_B, active: true, ratePerVideo: 77, sheetKey: "b" },
   { id: "C", name: "Gone Creator", accessToken: "C".repeat(43), active: false, ratePerVideo: 1, sheetKey: "c" },
+  { id: "P", name: "Pazi Creator", accessToken: "P".repeat(43), active: true, ratePerVideo: 10, sheetKey: "p", programme: "pazi" },
   { id: "E", name: "Eco Creator", accessToken: "E".repeat(43), active: true, ratePerVideo: 12, sheetKey: "e", programme: "ecosia" },
 ].map((c) => ({ programme: "artie", ...c }));
 const post = (id: string, creatorId: string, when: Date, views = 1000, platform = "instagram") => ({
@@ -22,6 +23,7 @@ const post = (id: string, creatorId: string, when: Date, views = 1000, platform 
 });
 const posts = [
   post("a1", "A", inCur, 250000), post("a2", "A", inCur, 5000), post("a-prev", "A", prevStart),
+  post("p1", "P", inCur, 60000), post("p2", "P", inCur, 900),
   post("e1", "E", inCur, 400000), post("e2", "E", inCur, 2000),
   post("b1", "B", inCur, 180000), post("b2", "B", inCur), post("b3", "B", inCur), post("b-prev", "B", prevStart),
 ];
@@ -47,7 +49,7 @@ const db = {
     findUnique: async ({ where }: any) => creators.find((c) => c.accessToken === where.accessToken) ?? null,
     findMany: async ({ where }: any) => creators.filter((c) => (where?.active === undefined || c.active === where.active) && (where?.programme === undefined || c.programme === where.programme)).map((c) => ({ id: c.id })),
   },
-  artieSettings: { findUnique: async ({ where }: any) => where.id === "ecosia" ? { bonusThreshold: 100000, bonusAmount: 50, currency: "EUR", bonusEnabled: false } : { bonusThreshold: 100000, bonusAmount: 50, currency: "USD", bonusEnabled: true } },
+  artieSettings: { findUnique: async ({ where }: any) => where.id === "pazi" ? { bonusThreshold: 50000, bonusAmount: 50, currency: "USD", bonusEnabled: true, videosPerDay: 1 } : where.id === "ecosia" ? { bonusThreshold: 100000, bonusAmount: 50, currency: "EUR", bonusEnabled: false } : { bonusThreshold: 100000, bonusAmount: 50, currency: "USD", bonusEnabled: true } },
   artiePost: {
     findMany: async ({ where }: any) => posts.filter((p) => matches(p, where)),
     groupBy: async ({ where, _min }: any) => {
@@ -93,6 +95,12 @@ const db = {
 
   ok(!("previousCycles" in a), "creator payload carries no previous-cycle history");
   ok(a.cycle.endLabel === "28 Nov" && a.cycle.startLabel === "29 Oct", "creator sees the active cycle's date range");
+
+  // ── Pazi: its own settings (50K threshold, 1 a day), never mixed with Artie ──
+  const pzp = (await getCreatorProgress("P".repeat(43), db, now))!;
+  ok(pzp.programme.id === "pazi" && pzp.bonusEnabled && pzp.bonusThreshold === 50000, "a Pazi token resolves to Pazi, with its 50K bonus threshold");
+  ok(pzp.pace?.perDay === 1, "Pazi pace is measured at 1 video a day");
+  ok(pzp.countedVideos === 2 && !JSON.stringify(pzp).includes("Alpha") && !JSON.stringify(a).includes("Pazi Creator") && !JSON.stringify(b).includes("Pazi Creator"), "Pazi and Artie creators never appear in each other's payloads");
 
   // ── a programme that has ended (Ecosia): its creators' private links must stop working ──
   ok((await getCreatorProgress("E".repeat(43), db, now)) === null, "a link for a programme that no longer exists returns nothing (404), not another programme's page");

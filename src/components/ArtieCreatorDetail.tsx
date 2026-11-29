@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { Programme } from "@/lib/artie/programme";
 import Link from "next/link";
 import { ArrowLeft, ChevronLeft, ChevronRight, Copy, ExternalLink, RotateCcw, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,7 @@ const STATUS_CLS: Record<string, string> = {
 };
 const fmtViews = (n: number) => n.toLocaleString("en-US");
 
-export default function ArtieCreatorDetail({ id, initialCycle, programme = "artie" }: { id: string; initialCycle: string; programme?: "artie" }) {
+export default function ArtieCreatorDetail({ id, initialCycle, programme = "artie" as Programme }: { id: string; initialCycle: string; programme?: Programme }) {
   const [cycleKey, setCycleKey] = useState(initialCycle);
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState("");

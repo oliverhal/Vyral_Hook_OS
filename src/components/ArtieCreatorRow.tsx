@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Programme } from "@/lib/artie/programme";
 import Link from "next/link";
 import { ChevronDown, Link2, ExternalLink, Check, AlertTriangle, Loader2, ArrowRight, Megaphone } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -29,11 +30,11 @@ interface Props {
   notify: (msg: string, ok?: boolean) => void;
   copyLink: (row: ArtieRow) => void;
   copyNudge: (row: ArtieRow) => void;
-  programme?: "artie";
+  programme?: Programme;
   bonusEnabled?: boolean; // false: this programme pays no bonuses — hide every bonus element
 }
 
-export default function ArtieCreatorRow({ row, cycleKey, currency, expanded, onToggle, onChanged, notify, copyLink, copyNudge, programme = "artie", bonusEnabled = true }: Props) {
+export default function ArtieCreatorRow({ row, cycleKey, currency, expanded, onToggle, onChanged, notify, copyLink, copyNudge, programme = "artie" as Programme, bonusEnabled = true }: Props) {
   const [detail, setDetail] = useState<ArtieDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);

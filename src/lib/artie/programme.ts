@@ -7,9 +7,9 @@
 export const EUR_TO_USD = 1.0989;
 const usd = (eur: number) => Math.round(eur * EUR_TO_USD * 100) / 100;
 
-// Only Artie is live now. (A second programme, Ecosia, ran briefly and was removed when its campaign ended —
-// the multi-programme plumbing is kept so another client can be added later by adding an entry here.)
-export type Programme = "artie";
+// Live programmes. (Ecosia ran briefly and was removed when its campaign ended; adding a client is one entry here
+// plus a /<name> page and /api/<name> routes that call the shared handlers.)
+export type Programme = "artie" | "pazi";
 
 export interface ProgrammeConfig {
   label: string;
@@ -17,21 +17,33 @@ export interface ProgrammeConfig {
   settingsId: string;
   /** Default for the payroll sheet's Client Name filter. */
   payrollClientDefault: string;
-  /** Env var holding this programme's ViralDeck API key. */
-  apiKeyEnv: string;
+  /** Env vars to read this programme's ViralDeck API key from, first one that is set wins. */
+  apiKeyEnvs: string[];
   /** Defaults a brand-new settings row is created with. */
-  defaults: { bonusEnabled: boolean; monthlyCostPerCreator: number | null; targetCreators: number | null; currency: string };
+  defaults: {
+    bonusEnabled: boolean; bonusThreshold: number; bonusAmount: number; videosPerDay: number;
+    monthlyCostPerCreator: number | null; targetCreators: number | null; currency: string;
+  };
 }
 
 export const PROGRAMMES: Record<Programme, ProgrammeConfig> = {
   artie: {
-    label: "Artie", settingsId: "singleton", payrollClientDefault: "Artie", apiKeyEnv: "VIRALDECK_ARTIE_API_KEY",
+    label: "Artie", settingsId: "singleton", payrollClientDefault: "Artie", apiKeyEnvs: ["VIRALDECK_ARTIE_API_KEY"],
     // Art Master calculator, 50-creator row: €600 per creator incl. bonuses = €30,000, converted to dollars.
-    defaults: { bonusEnabled: true, monthlyCostPerCreator: usd(600), targetCreators: 50, currency: "USD" }, // €600 → $659.34; 50 creators → $32,967
+    defaults: { bonusEnabled: true, bonusThreshold: 100000, bonusAmount: 50, videosPerDay: 2, monthlyCostPerCreator: usd(600), targetCreators: 50, currency: "USD" }, // €600 → $659.34; 50 creators → $32,967
+  },
+  pazi: {
+    label: "Pazi", settingsId: "pazi", payrollClientDefault: "Pazi",
+    // Pazi lives in the shared Vyral ViralDeck workspace (project "Pazi.ai"), so the workspace key already sees it —
+    // a dedicated VIRALDECK_PAZI_API_KEY is used instead if one is ever set.
+    apiKeyEnvs: ["VIRALDECK_PAZI_API_KEY", "VIRALDECK_API_KEY"],
+    // Pazi pricing sheet: creators budget is fixed at $700 per creator per month (40 creators = $28,000), in dollars.
+    // $50 bonus at 50K views; 1 video a day per creator.
+    defaults: { bonusEnabled: true, bonusThreshold: 50000, bonusAmount: 50, videosPerDay: 1, monthlyCostPerCreator: 700, targetCreators: 40, currency: "USD" },
   },
 };
 
-export const isProgramme = (x: unknown): x is Programme => x === "artie";
+export const isProgramme = (x: unknown): x is Programme => x === "artie" || x === "pazi";
 
 /** Programme of a stored row, tolerating anything unexpected as Artie (the original). */
 export const programmeOf = (x: string | null | undefined): Programme => (isProgramme(x) ? x : "artie");

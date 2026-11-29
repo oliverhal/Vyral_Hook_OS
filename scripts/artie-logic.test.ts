@@ -301,6 +301,14 @@ ok(EUR_TO_USD === 1.0989, "ECB reference rate used for the conversion");
 ok(PROGRAMMES.artie.defaults.monthlyCostPerCreator === 659.34, "Artie: €600 per creator = $659.34");
 ok(Math.round(50 * (PROGRAMMES.artie.defaults.monthlyCostPerCreator as number)) === 32967, "Artie: the 50-creator €30,000 budget = $32,967");
 ok(PROGRAMMES.artie.defaults.currency === "USD" && !("ecosia" in PROGRAMMES) && !isProgramme("ecosia") && isProgramme("artie"), "Artie is in dollars; Ecosia is no longer a programme");
+const pz = PROGRAMMES.pazi.defaults;
+ok(isProgramme("pazi") && PROGRAMMES.pazi.label === "Pazi" && PROGRAMMES.pazi.settingsId === "pazi" && PROGRAMMES.pazi.payrollClientDefault === "Pazi", "Pazi is a programme with its own settings row and sheet filter");
+ok(pz.bonusEnabled && pz.bonusThreshold === 50000 && pz.bonusAmount === 50 && pz.videosPerDay === 1 && pz.currency === "USD", "Pazi: $50 bonus at 50K views, 1 video a day, dollars");
+ok(pz.targetCreators === 40 && pz.monthlyCostPerCreator === 700 && (pz.targetCreators as number) * (pz.monthlyCostPerCreator as number) === 28000, "Pazi pricing model: 40 creators × $700 = $28,000 a month");
+ok(PROGRAMMES.pazi.apiKeyEnvs.join() === "VIRALDECK_PAZI_API_KEY,VIRALDECK_API_KEY", "Pazi reads a dedicated key if set, else the shared workspace key");
+ok(PROGRAMMES.artie.defaults.videosPerDay === 2 && PROGRAMMES.artie.defaults.bonusThreshold === 100000, "Artie's own defaults are unchanged");
+const gp = goalFor({ cycle: cyc2, now: new Date("2026-11-17T12:00:00Z"), actualVideos: 0, actualSpend: 0, targetCreators: 40, perDay: 1, costPerCreator: 700 });
+ok(gp.videos.fullTarget === 1200 && gp.spend!.fullTarget === 28000 && gp.perDayTotal === 40, "Pazi goal: 40 creators × 1 a day = 1,200 videos and $28,000 a month");
 
 // ── programme goal: fixed headcount the client asked for (50 × 2 a day, $600 each) ─────
 const gl = (v: number, target = 50, now = "2026-11-17T12:00:00Z", cycle = cyc2, spend = 0, cost: number | null = 600) =>

@@ -172,6 +172,10 @@ ok(sd("soon") === null && sd("") === null && sd("31/12/2025") === null, "unreada
 const sheetWithStart = parseRoster(parseCsv("Creator Full Name,Instagram,Start Date (when they joined slack)\nA,@a,Nov 11\nB,@b,"), { now: NOW });
 ok(sheetWithStart.creators[0].startDate?.toISOString() === "2026-11-11T00:00:00.000Z" && sheetWithStart.creators[1].startDate === null, "roster reads the start-date column; blank stays null");
 
+// ── statuses that mean "gone": the sheet now says Offboarded ───────────────
+const stat = parseRoster(parseCsv("Creator Full Name,Client Name,Instagram,Status\nA,Pazi,@a,Active\nB,Pazi,@b,Offboarded\nC,Pazi,@c,Fired\nD,Pazi,@d,\nE,Pazi,@e,offboarding\nF,Pazi,@f,Removed"), { client: "Pazi", now: NOW });
+ok(stat.creators.map((c) => c.name).join() === "A,D" && stat.skipped.inactive === 4, "Active and blank-status creators are imported; Offboarded / Fired / Removed are skipped");
+
 // ── pace (2 a day, from their own start date) ───────────────────────────────
 const cyc2 = cycleFor(NOW); // 29 Oct → 28 Nov
 const pc = (counted: number, startDate: string | null, now = new Date("2026-11-17T12:00:00Z"), cycle = cyc2) => paceFor({ counted, cycle, firstPostAt: new Date(startDate ?? cycle.start), now, perDay: 2 });

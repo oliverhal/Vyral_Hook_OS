@@ -103,7 +103,7 @@ function detectColumns(header: string[]): Record<string, number | null> {
   return out;
 }
 
-const INACTIVE_STATUS = /^(fired|inactive|ended|terminated|left|quit|paused|former)\b/i;
+const INACTIVE_STATUS = /^(fired|inactive|ended|terminated|left|quit|paused|former|offboard\w*|removed|dropped|dismissed|resigned|churned|cancel+ed)\b/i;
 
 const EMPTY = /^(n\/?a|none|-|—|no|\/|\.|not provided|don'?t have.*)$/i;
 

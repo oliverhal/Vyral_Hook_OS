@@ -61,10 +61,20 @@ export async function syncRoster(programme: Programme = "artie"): Promise<{ crea
   const keep = new Set(roster.creators.map((r) => r.sheetKey));
   const now = new Date();
   let deactivated = 0;
+  // Someone who left but never posted in the open cycles has nothing to review or pay: drop them straight
+  // away (and their private link with them) rather than keeping them for the grace period.
+  const open = { from: shiftCycle(cycleFor(now), -1).start, to: cycleFor(now).end };
+  const newlyGone = existing.filter((c) => c.active && !keep.has(c.sheetKey) && !c.removedAt).map((c) => c.id);
+  const withPosts = new Set(
+    newlyGone.length
+      ? (await prisma.artiePost.groupBy({ by: ["creatorId"], where: { creatorId: { in: newlyGone }, publishedAt: { gte: open.from, lt: open.to } } })).map((r) => r.creatorId)
+      : []
+  );
   for (const c of existing) {
     if (!c.active || keep.has(c.sheetKey)) continue;
     if (!c.removedAt) {
-      await prisma.artieCreator.update({ where: { id: c.id }, data: { removedAt: now } });
+      if (withPosts.has(c.id)) await prisma.artieCreator.update({ where: { id: c.id }, data: { removedAt: now } });
+      else { await prisma.artieCreator.update({ where: { id: c.id }, data: { removedAt: now, active: false } }); deactivated++; }
     } else if (now.getTime() >= removalGraceEnd(c.removedAt).getTime()) {
       await prisma.artieCreator.update({ where: { id: c.id }, data: { active: false } });
       deactivated++;

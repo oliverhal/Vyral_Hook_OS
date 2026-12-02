@@ -63,7 +63,7 @@ export default function AppStudioOverview() {
               ) : p ? (
                 <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   <div><dt className="text-xs text-slate-400">Revenue, 30 days</dt><dd className="text-xl font-black text-slate-900">{money(p.revenue30d)}</dd></div>
-                  <div><dt className="text-xs text-slate-400">All-time revenue</dt><dd className="text-xl font-black text-slate-900">{money(p.revenueAllTime)}</dd></div>
+                  <div><dt className="text-xs text-slate-400">Revenue, 7 days</dt><dd className="text-xl font-black text-slate-900">{money(p.revenue7d)}</dd></div>
                   <div><dt className="text-xs text-slate-400">MRR</dt><dd className="font-bold text-slate-700">{money(metric(p, "mrr"))}</dd></div>
                   <div><dt className="text-xs text-slate-400">Active subscriptions</dt><dd className="font-bold text-slate-700">{num(metric(p, "active_subscriptions"))}</dd></div>
                 </dl>

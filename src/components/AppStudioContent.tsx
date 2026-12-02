@@ -46,6 +46,7 @@ interface ProjectData {
 }
 
 interface MetricsResponse {
+  app?: { slug: string; label: string; company: string | null; keyEnv: string };
   configured: boolean;
   projects?: ProjectData[];
   error?: string;
@@ -375,7 +376,8 @@ function CountryBreakdown({ entries, unit }: { entries: CountryEntry[]; unit: st
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export default function AppStudioContent() {
+export default function AppStudioContent({ appSlug, appLabel, company }: { appSlug: string; appLabel: string; company: string | null }) {
+  const title = `${appLabel}${company && company !== appLabel ? ` (${company})` : ""}`;
   const [data, setData] = useState<MetricsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -388,7 +390,7 @@ export default function AppStudioContent() {
     if (!silent) setLoading(true);
     else setRefreshing(true);
     try {
-      const res = await fetch(`/api/app-studio/metrics?period=${p}`);
+      const res = await fetch(`/api/app-studio/metrics?app=${appSlug}&period=${p}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json: MetricsResponse = await res.json();
       setData(json);
@@ -435,17 +437,18 @@ export default function AppStudioContent() {
 
   // ── Not configured ──
   if (!loading && !data?.configured) {
+    const env = data?.app?.keyEnv ?? "REVENUECAT_SECRET_KEY";
     return (
       <div className="p-8 max-w-5xl mx-auto">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">App Studio Performance</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-2">{title}</h1>
         <p className="text-slate-500 text-sm mb-8">Live revenue & subscriber data from RevenueCat</p>
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-8 flex items-start gap-4">
           <AlertCircle className="w-6 h-6 text-amber-500 flex-shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold text-amber-900">RevenueCat API key not configured</p>
-            <p className="text-sm text-amber-700 mt-1">Add your RevenueCat V2 secret key to Vercel environment variables, then redeploy.</p>
-            <div className="mt-4 bg-amber-100 rounded-lg px-4 py-3 font-mono text-xs text-amber-900">REVENUECAT_SECRET_KEY=sk_your_key_here</div>
-            <p className="text-xs text-amber-600 mt-3">Find your secret key in RevenueCat → <span className="font-medium">Project Settings → API Keys</span></p>
+            <p className="font-semibold text-amber-900">{appLabel} isn’t connected to RevenueCat yet</p>
+            <p className="text-sm text-amber-700 mt-1">Each RevenueCat project needs its own secret API key. Create one for the {company ?? appLabel} project, add it to Vercel as the variable below, then redeploy.</p>
+            <div className="mt-4 bg-amber-100 rounded-lg px-4 py-3 font-mono text-xs text-amber-900">{env}=sk_…</div>
+            <p className="text-xs text-amber-600 mt-3">In RevenueCat, switch to the <span className="font-medium">{company ?? appLabel}</span> project → <span className="font-medium">API keys → New secret API key (V2)</span> with read access to charts and metrics.</p>
           </div>
         </div>
       </div>
@@ -456,7 +459,7 @@ export default function AppStudioContent() {
   if (!loading && data?.error) {
     return (
       <div className="p-8 max-w-5xl mx-auto">
-        <h1 className="text-2xl font-bold text-slate-900 mb-8">App Studio Performance</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-8">{title}</h1>
         <div className="bg-red-50 border border-red-200 rounded-2xl p-6 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
           <div>
@@ -474,7 +477,7 @@ export default function AppStudioContent() {
       {/* Header */}
       <div className="flex items-start justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">App Studio Performance</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
           <p className="text-slate-500 text-sm mt-1">
             Live data from RevenueCat
             {lastUpdated && <span className="ml-2 text-slate-400">· Updated {format(lastUpdated, "h:mm:ss a")}</span>}

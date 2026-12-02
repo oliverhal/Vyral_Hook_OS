@@ -18,6 +18,8 @@ const nav = [
   { href: "/admin/team", label: "Team", icon: Users },
   { href: "/help", label: "How it works", icon: BookOpen },
   { href: "/app-studio", label: "App Studio", icon: BarChart3 },
+  { href: "/app-studio/shufl-fm", label: "Shufl FM", icon: BarChart3, sub: true },
+  { href: "/app-studio/smiseek", label: "SmiSeek", icon: BarChart3, sub: true },
   { href: "/invoices", label: "Invoices", icon: Receipt },
   { href: "/creators", label: "Creator Applications", icon: UserSearch },
   { href: "/artie", label: "Artie Creators", icon: TrendingUp },
@@ -56,20 +58,22 @@ export default function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 px-3 py-4 space-y-0.5">
-        {visibleNav.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+        {visibleNav.map(({ href, label, icon: Icon, sub }: { href: string; label: string; icon: typeof BarChart3; sub?: boolean }) => {
+          // The App Studio parent is only highlighted on its own overview, so the active app below it stands out.
+          const active = href === "/" || href === "/app-studio" ? pathname === href : pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
               className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150",
+                sub && "ml-4 py-2 text-[13px]",
                 active
                   ? "bg-blue-600 text-white"
                   : "text-white/50 hover:text-white hover:bg-white/10"
               )}
             >
-              <Icon className="w-4 h-4 flex-shrink-0" />
+              <Icon className={cn("flex-shrink-0", sub ? "w-3.5 h-3.5" : "w-4 h-4")} />
               {label}
             </Link>
           );

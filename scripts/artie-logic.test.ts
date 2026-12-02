@@ -9,6 +9,7 @@ import { summariseProgramme, publicView, type OverviewLike } from "../src/lib/ar
 import { secretMatches, bearerFrom } from "../src/lib/artie/trackerAuth";
 import { EUR_TO_USD, PROGRAMMES, isProgramme } from "../src/lib/artie/programme";
 import { isArtieReviewer, isArtieOnly } from "../src/lib/artieAccess";
+import { STUDIO_APPS, studioApp, appKey } from "../src/lib/appStudio";
 import { needsLinkCheck, SIMILAR_VIEWS_RATIO, countVideos, detectCandidates, type CountPost } from "../src/lib/artie/bonus";
 
 let failed = 0;
@@ -374,6 +375,20 @@ ok(secretMatches("s3cret-value", "s3cret-value") === true, "the right secret is 
 ok(secretMatches("s3cret-valuf", "s3cret-value") === false && secretMatches("s3cret", "s3cret-value") === false && secretMatches("s3cret-value-and-more", "s3cret-value") === false, "wrong, shorter and longer values are rejected");
 ok(secretMatches("anything", undefined) === false && secretMatches("anything", "") === false && secretMatches("", "") === false && secretMatches(null, "x") === false, "fails closed: an unset/empty secret or missing header never matches");
 ok(bearerFrom("Bearer abc123") === "abc123" && bearerFrom("bearer  abc123 ") === "abc123" && bearerFrom("Basic abc") === null && bearerFrom(null) === null, "bearer parsing");
+
+// ── App Studio: one RevenueCat key per app ─────────────────────────────────
+ok(STUDIO_APPS.map((x) => x.slug).join() === "shufl-fm,smiseek" && studioApp("shufl-fm")?.company === "Grapevine Labs" && studioApp("nope") === null, "App Studio apps: Shufl FM (Grapevine Labs) and SmiSeek; unknown slugs aren't apps");
+const keep = { a: process.env.REVENUECAT_SECRET_KEY, b: process.env.REVENUECAT_SECRET_KEY_SHUFL, c: process.env.REVENUECAT_SECRET_KEY_SMISEEK };
+delete process.env.REVENUECAT_SECRET_KEY; delete process.env.REVENUECAT_SECRET_KEY_SHUFL; delete process.env.REVENUECAT_SECRET_KEY_SMISEEK;
+const shufl = studioApp("shufl-fm")!, smi = studioApp("smiseek")!;
+ok(appKey(shufl) === null && appKey(smi) === null, "no keys set → neither app is connected");
+process.env.REVENUECAT_SECRET_KEY = "legacy";
+ok(appKey(shufl) === "legacy" && appKey(smi) === null, "the existing key still powers Shufl FM, and SmiSeek stays unconnected (it can't borrow Shufl's key)");
+process.env.REVENUECAT_SECRET_KEY_SMISEEK = "smi";
+ok(appKey(smi) === "smi" && appKey(shufl) === "legacy", "setting SmiSeek's own key connects it without touching Shufl FM");
+process.env.REVENUECAT_SECRET_KEY_SHUFL = "dedicated";
+ok(appKey(shufl) === "dedicated", "a dedicated Shufl key takes precedence over the legacy one");
+for (const [k, v] of [["REVENUECAT_SECRET_KEY", keep.a], ["REVENUECAT_SECRET_KEY_SHUFL", keep.b], ["REVENUECAT_SECRET_KEY_SMISEEK", keep.c]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

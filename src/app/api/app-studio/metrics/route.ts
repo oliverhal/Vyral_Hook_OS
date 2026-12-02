@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { STUDIO_APPS, studioApp, appKey, type StudioApp } from "@/lib/appStudio";
 
 export const dynamic = "force-dynamic";
 
 const RC_BASE = "https://api.revenuecat.com";
 
-async function rcFetch(path: string) {
-  const key = process.env.REVENUECAT_SECRET_KEY;
-  if (!key) throw new Error("REVENUECAT_SECRET_KEY not configured");
+async function rcFetch(key: string, path: string) {
   const res = await fetch(`${RC_BASE}${path}`, {
     headers: {
       Authorization: `Bearer ${key}`,
@@ -94,17 +95,17 @@ function sumChartValues(data: unknown): number {
   return 0;
 }
 
-async function fetchRevenueChart(projectId: string, period: Period, start: string, end: string) {
+async function fetchRevenueChart(key: string, projectId: string, period: Period, start: string, end: string) {
   const candidates = RESOLUTION_BY_PERIOD[period];
   for (const resolution of candidates) {
     try {
-      const data = await rcFetch(`/v2/projects/${projectId}/charts/revenue?resolution=${resolution}&start_time=${start}&end_time=${end}`);
+      const data = await rcFetch(key, `/v2/projects/${projectId}/charts/revenue?resolution=${resolution}&start_time=${start}&end_time=${end}`);
       // Filter by date locally since RC may ignore the params
       return filterValuesByDate(data, start, end);
     } catch {}
   }
   try {
-    const data = await rcFetch(`/v2/projects/${projectId}/charts/revenue?start_time=${start}&end_time=${end}`);
+    const data = await rcFetch(key, `/v2/projects/${projectId}/charts/revenue?start_time=${start}&end_time=${end}`);
     return filterValuesByDate(data, start, end);
   } catch (err) {
     return { _error: err instanceof Error ? err.message : String(err) };
@@ -112,12 +113,12 @@ async function fetchRevenueChart(projectId: string, period: Period, start: strin
 }
 
 // Fetch revenue chart and sum values within the date window
-async function fetchPeriodRevenue(projectId: string, days: number): Promise<number> {
+async function fetchPeriodRevenue(key: string, projectId: string, days: number): Promise<number> {
   const end = new Date().toISOString().split("T")[0];
   const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
   for (const res of ["P1D", "day", "daily"]) {
     try {
-      const raw = await rcFetch(`/v2/projects/${projectId}/charts/revenue?resolution=${res}&start_time=${start}&end_time=${end}`);
+      const raw = await rcFetch(key, `/v2/projects/${projectId}/charts/revenue?resolution=${res}&start_time=${start}&end_time=${end}`);
       // Filter by date locally — RC may return all-time data regardless of params
       const filtered = filterValuesByDate(raw, start, end);
       const sum = sumChartValues(filtered);
@@ -131,12 +132,12 @@ async function fetchPeriodRevenue(projectId: string, days: number): Promise<numb
   return 0;
 }
 
-async function fetchNewCustomers(projectId: string, days: number): Promise<number> {
+async function fetchNewCustomers(key: string, projectId: string, days: number): Promise<number> {
   const end = new Date().toISOString().split("T")[0];
   const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
   for (const res of ["P1D", "day", "daily"]) {
     try {
-      const raw = await rcFetch(`/v2/projects/${projectId}/charts/new_paying_customers?resolution=${res}&start_time=${start}&end_time=${end}`);
+      const raw = await rcFetch(key, `/v2/projects/${projectId}/charts/new_paying_customers?resolution=${res}&start_time=${start}&end_time=${end}`);
       const filtered = filterValuesByDate(raw, start, end);
       const sum = sumChartValues(filtered);
       console.log(`[RC] new_customers ${days}d res=${res} sum=${sum}`);
@@ -193,14 +194,14 @@ function extractCountryData(data: unknown): CountryEntry[] {
   return [];
 }
 
-async function fetchCountryBreakdown(projectId: string): Promise<CountryEntry[]> {
+async function fetchCountryBreakdown(key: string, projectId: string): Promise<CountryEntry[]> {
   const end = new Date().toISOString().split("T")[0];
   const start = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
   const attempts = [
-    () => rcFetch(`/v2/projects/${projectId}/charts/revenue_by_country?start_time=${start}&end_time=${end}`),
-    () => rcFetch(`/v2/projects/${projectId}/charts/revenue?start_time=${start}&end_time=${end}&segmentation=country&resolution=P1M`),
-    () => rcFetch(`/v2/projects/${projectId}/charts/revenue?start_time=${start}&end_time=${end}&country=all`),
+    () => rcFetch(key, `/v2/projects/${projectId}/charts/revenue_by_country?start_time=${start}&end_time=${end}`),
+    () => rcFetch(key, `/v2/projects/${projectId}/charts/revenue?start_time=${start}&end_time=${end}&segmentation=country&resolution=P1M`),
+    () => rcFetch(key, `/v2/projects/${projectId}/charts/revenue?start_time=${start}&end_time=${end}&country=all`),
   ];
 
   for (const attempt of attempts) {
@@ -253,20 +254,19 @@ function extractAllTimeRevenue(overview: unknown): number {
   return metric ? Number(metric.value ?? 0) : 0;
 }
 
-export async function GET(req: NextRequest) {
-  const key = process.env.REVENUECAT_SECRET_KEY;
-  if (!key) return NextResponse.json({ configured: false }, { status: 200 });
+type AppResult = { configured: boolean; projects?: unknown[]; period?: Period; error?: string };
 
-  const { searchParams } = req.nextUrl;
-  const period = (searchParams.get("period") ?? "30d") as Period;
+async function loadApp(app: StudioApp, period: Period): Promise<AppResult> {
+  const key = appKey(app);
+  if (!key) return { configured: false };
   const { start, end } = getDateRange(period);
 
   try {
-    const projectsData = await rcFetch("/v2/projects?limit=10");
+    const projectsData = await rcFetch(key, "/v2/projects?limit=10");
     const projects: { id: string; name: string }[] = projectsData.items ?? [];
 
     if (projects.length === 0) {
-      return NextResponse.json({ configured: true, projects: [] });
+      return { configured: true, projects: [] };
     }
 
     const projectMetrics = await Promise.all(
@@ -280,13 +280,13 @@ export async function GET(req: NextRequest) {
           newSubs30d,
           countryBreakdown,
         ] = await Promise.allSettled([
-          rcFetch(`/v2/projects/${project.id}/metrics/overview`),
-          fetchRevenueChart(project.id, period, start, end),
-          fetchPeriodRevenue(project.id, 7),
-          fetchPeriodRevenue(project.id, 30),
-          fetchNewCustomers(project.id, 7),
-          fetchNewCustomers(project.id, 30),
-          fetchCountryBreakdown(project.id),
+          rcFetch(key, `/v2/projects/${project.id}/metrics/overview`),
+          fetchRevenueChart(key, project.id, period, start, end),
+          fetchPeriodRevenue(key, project.id, 7),
+          fetchPeriodRevenue(key, project.id, 30),
+          fetchNewCustomers(key, project.id, 7),
+          fetchNewCustomers(key, project.id, 30),
+          fetchCountryBreakdown(key, project.id),
         ]);
 
         const rawOverview = overview.status === "fulfilled" ? overview.value : null;
@@ -311,11 +311,29 @@ export async function GET(req: NextRequest) {
       })
     );
 
-    return NextResponse.json({ configured: true, projects: projectMetrics, period });
+    return { configured: true, projects: projectMetrics, period };
   } catch (err) {
-    return NextResponse.json(
-      { configured: true, error: err instanceof Error ? err.message : "Unknown error" },
-      { status: 500 }
-    );
+    return { configured: true, error: err instanceof Error ? err.message : "Unknown error" };
   }
+}
+
+// Revenue data: signed-in team members only. (Pages sit behind the login, but the API must not rely on that.)
+export async function GET(req: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { searchParams } = req.nextUrl;
+  const period = (searchParams.get("period") ?? "30d") as Period;
+  const which = searchParams.get("app") ?? "all";
+
+  // Overview: every app at once, each with its own key and its own success/failure.
+  if (which === "all") {
+    const apps = await Promise.all(STUDIO_APPS.map(async (a) => ({ slug: a.slug, label: a.label, company: a.company, ...(await loadApp(a, period)) })));
+    return NextResponse.json({ apps, period });
+  }
+
+  const app = studioApp(which);
+  if (!app) return NextResponse.json({ error: "Unknown app" }, { status: 404 });
+  const result = await loadApp(app, period);
+  return NextResponse.json({ app: { slug: app.slug, label: app.label, company: app.company, keyEnv: app.keyEnvs[app.keyEnvs.length - 1] }, ...result }, { status: result.error ? 500 : 200 });
 }

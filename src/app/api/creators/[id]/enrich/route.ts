@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import Anthropic from "@anthropic-ai/sdk";
+import { askClaude, MODEL_FAST } from "@/lib/claude";
 
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 function extractHandle(raw: string | null, platform: "tiktok" | "instagram"): string | null {
   if (!raw) return null;
@@ -124,12 +123,9 @@ Rules:
   } = {};
 
   try {
-    const response = await anthropic.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 512,
-      messages: [{ role: "user", content: prompt }],
-    });
-    const text = response.content[0].type === "text" ? response.content[0].text : "{}";
+    // max_tokens leaves room for the model's thinking as well as the small JSON answer.
+    const { text: raw } = await askClaude({ model: MODEL_FAST, prompt, maxTokens: 2048, effort: "low" });
+    const text = raw || "{}";
     const cleaned = text.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
     enriched = JSON.parse(cleaned);
   } catch {

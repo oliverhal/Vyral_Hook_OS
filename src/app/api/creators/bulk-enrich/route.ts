@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import Anthropic from "@anthropic-ai/sdk";
+import { askClaude, MODEL_FAST } from "@/lib/claude";
 
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // A batch of 50 profiles takes ~1 minute (scrape + AI call each); be explicit
 // about the limit rather than relying on the platform default.
@@ -106,12 +105,9 @@ Rules:
 - Niche: from bio text and handle (e.g. "Travel & Lifestyle", "Fashion UGC", "Study & Education", "Fitness & Wellness", "Climate & Sustainability").`;
 
   try {
-    const response = await anthropic.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 300,
-      messages: [{ role: "user", content: prompt }],
-    });
-    const text = response.content[0].type === "text" ? response.content[0].text : "{}";
+    // 300 was only enough for the JSON; thinking now shares the limit, so leave room.
+    const { text: raw } = await askClaude({ model: MODEL_FAST, prompt, maxTokens: 2048, effort: "low" });
+    const text = raw || "{}";
     const cleaned = text.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
     const enriched = JSON.parse(cleaned);
 

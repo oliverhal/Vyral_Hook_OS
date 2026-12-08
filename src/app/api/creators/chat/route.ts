@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import Anthropic from "@anthropic-ai/sdk";
+import { askClaude, MODEL_SMART } from "@/lib/claude";
 
 // The prompt carries every creator (~70k tokens) so a reply takes 10-25s.
 export const maxDuration = 120;
 
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 export async function POST(req: NextRequest) {
   const { message } = await req.json();
@@ -47,16 +46,12 @@ Format your response clearly. For each recommended creator, include:
 Keep your response concise and actionable. If there are no strong matches, say so honestly.`;
 
   try {
-    const response = await anthropic.messages.create({
-      model: "claude-sonnet-4-5",
-      // 1024 was cutting long match lists off mid-entry
-      max_tokens: 4096,
-      system: systemPrompt,
-      messages: [{ role: "user", content: message }],
-    });
-
-    const text = response.content[0].type === "text" ? response.content[0].text : "";
-    const truncated = response.stop_reason === "max_tokens";
+    // Generous limit: long match lists were cut off at 1024, and the model's thinking shares this budget.
+    const { text, stopReason } = await askClaude({ model: MODEL_SMART, system: systemPrompt, prompt: message, maxTokens: 8000, effort: "medium" });
+    if (stopReason === "refusal") {
+      return NextResponse.json({ reply: "I couldn't answer that one — try rephrasing the search." });
+    }
+    const truncated = stopReason === "max_tokens";
     return NextResponse.json({
       reply: truncated ? `${text}\n\n…(reply cut off — ask for fewer results or narrow the search)` : text,
     });

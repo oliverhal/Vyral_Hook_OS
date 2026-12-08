@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { askClaude, MODEL_SMART } from "@/lib/claude";
 import { prisma } from "@/lib/prisma";
 
 const NOTION_API_KEY = process.env.NOTION_API_KEY || "";
@@ -149,16 +149,7 @@ Current client contracts:
 ${clientContext}
 ${notionContext ? `\nNotion workspace content:${notionContext}` : ""}`;
 
-  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-
-  const completion = await anthropic.messages.create({
-    model: "claude-sonnet-4-5",
-    max_tokens: 1024,
-    system: systemPrompt,
-    messages: [{ role: "user", content: message }],
-  });
-
-  const answer = completion.content[0].type === "text" ? completion.content[0].text : "";
+  const { text: answer } = await askClaude({ model: MODEL_SMART, system: systemPrompt, prompt: message, maxTokens: 4096, effort: "medium" });
 
   return NextResponse.json({ answer, sources });
 }

@@ -11,6 +11,7 @@ export interface RampRow {
   verdict: Verdict; action: string; status: string;
   day: number; daysLeft: number; videos: number;
   best: { views: number; platform: string } | null;
+  perPlatformBest?: Record<string, number>;
   medianViews: number | null; vsCampaign: number | null;
 }
 export interface RampData {
@@ -43,7 +44,7 @@ export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; pro
         <div className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center flex-shrink-0"><Rocket className="w-5 h-5" /></div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-slate-900 leading-tight">New creators — keep, warn or let go</p>
-          <p className="text-xs text-slate-500">Each new creator gets {s.days} days from their first post to land a video above {views(s.floorViews)} views (on any platform)</p>
+          <p className="text-xs text-slate-500">Each new creator gets {s.days} days from their first post to land a video above {views(s.floorViews)} views (TikTok, Instagram or Facebook)</p>
         </div>
         <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
       </button>
@@ -83,14 +84,16 @@ export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; pro
                   </div>
                   <div className="text-right text-xs text-slate-400 flex-shrink-0 hidden sm:block">
                     <p>{r.day > 0 ? `Day ${r.day}` : "not started"} · {r.videos} video{r.videos === 1 ? "" : "s"}</p>
-                    {r.best && <p>best {views(r.best.views)} {PLAT[r.best.platform] ?? r.best.platform}</p>}
+                    {r.perPlatformBest && Object.keys(r.perPlatformBest).length > 0 && (
+                      <p>{(["tiktok", "instagram", "facebook"] as const).filter((k) => r.perPlatformBest![k] != null).map((k) => `${PLAT[k]} ${views(r.perPlatformBest![k])}`).join(" · ")}</p>
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
           <p className="text-[11px] text-slate-400 mt-3">
-            The best video on either TikTok or Instagram counts, so a weak platform isn’t held against someone whose other one is working. For context, the campaign’s typical video gets {views(b.medianViews)} views (average {views(b.meanViews)}). This is a recommendation only — nobody is removed automatically; to let someone go, mark them Offboarded on the payroll sheet.
+            The best video across TikTok, Instagram and Facebook counts, so a weak platform isn’t held against someone whose other one is working (each row shows the best video per platform). For context, the campaign’s typical video gets {views(b.medianViews)} views (average {views(b.meanViews)}). This is a recommendation only — nobody is removed automatically; to let someone go, mark them Offboarded on the payroll sheet.
           </p>
         </div>
       )}

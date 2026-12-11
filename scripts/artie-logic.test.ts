@@ -456,5 +456,7 @@ ok(isHandled({ decision: "let_go", snoozeUntil: null }, RNOW) && isHandled({ dec
 ok(isHandled({ decision: "keep", snoozeUntil: inDays(10) }, RNOW), "keep hides the flag while the 3-week snooze runs");
 ok(!isHandled({ decision: "keep", snoozeUntil: inDays(-1) }, RNOW) && !isHandled({ decision: "keep", snoozeUntil: null }, RNOW), "once the snooze ends, they're flagged again if they still deserve it");
 
+ok(PROGRAMMES.artie.defaults.rampFloorViews === 3000 && PROGRAMMES.artie.defaults.rampHitViews === 10000 && PROGRAMMES.pazi.defaults.rampEnabled && PROGRAMMES.pazi.defaults.rampFloorViews === 2000 && PROGRAMMES.pazi.defaults.rampHitViews === 50000, "performance-check numbers are per programme: Artie 3K/10K, Pazi 2K/50K (Pazi's own data)");
+
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

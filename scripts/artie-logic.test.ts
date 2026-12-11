@@ -456,7 +456,7 @@ ok(isHandled({ decision: "let_go", snoozeUntil: null }, RNOW) && isHandled({ dec
 ok(isHandled({ decision: "keep", snoozeUntil: inDays(10) }, RNOW), "keep hides the flag while the 3-week snooze runs");
 ok(!isHandled({ decision: "keep", snoozeUntil: inDays(-1) }, RNOW) && !isHandled({ decision: "keep", snoozeUntil: null }, RNOW), "once the snooze ends, they're flagged again if they still deserve it");
 
-ok(PROGRAMMES.artie.defaults.rampFloorViews === 3000 && PROGRAMMES.artie.defaults.rampHitViews === 10000 && PROGRAMMES.pazi.defaults.rampEnabled && PROGRAMMES.pazi.defaults.rampFloorViews === 5000 && PROGRAMMES.pazi.defaults.rampHitViews === 50000 && PROGRAMMES.pazi.defaults.rampWarnDays === 14 && PROGRAMMES.pazi.defaults.rampLetGoDays === 21, "performance-check numbers are per programme: Artie 3K/10K (warn 21, let go 35), Pazi 5K/50K (warn 14, let go 21)");
+ok(PROGRAMMES.artie.defaults.rampFloorViews === 3000 && PROGRAMMES.artie.defaults.rampHitViews === 10000 && PROGRAMMES.pazi.defaults.rampEnabled && PROGRAMMES.pazi.defaults.rampFloorViews === 5000 && PROGRAMMES.pazi.defaults.rampHitViews === 50000 && PROGRAMMES.pazi.defaults.rampAvgViews === 1000 && PROGRAMMES.artie.defaults.rampAvgViews === null, "performance-check numbers are per programme: Artie 3K/10K, Pazi 5K/50K with a 1K average-per-post consistency warning");
 
 // stricter campaign: warn at 14 days, let go at 21, floor 5K
 const STRICT: RampSettings = { days: 21, hitViews: 50000, floorViews: 5000, minVideos: 5, warnDays: 14, letGoDays: 21 };

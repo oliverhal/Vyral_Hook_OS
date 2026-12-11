@@ -267,11 +267,10 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
               <span>Track <strong>new creators’ ramp-up</strong>: flag anyone whose best video on any platform hasn’t reached the floor within the window from their first post (and mark viral hits). Flags only — nobody is removed automatically.</span>
             </label>
             {form.rampOn && (
-              <div className="grid grid-cols-4 gap-3 mt-3 max-w-3xl">
+              <div className="grid grid-cols-3 gap-3 mt-3 max-w-3xl">
                 <div><label className="label">Window (days from first post)</label><input className="input" value={form.rampDays} onChange={(e) => setForm({ ...form, rampDays: e.target.value })} /></div>
                 <div><label className="label">Floor: best video must reach</label><input className="input" value={form.rampFloor} onChange={(e) => setForm({ ...form, rampFloor: e.target.value })} /></div>
                 <div><label className="label">Viral hit: one video reaching</label><input className="input" value={form.rampViews} onChange={(e) => setForm({ ...form, rampViews: e.target.value })} /></div>
-                <div><label className="label">Min. videos before judging typical views</label><input className="input" value={form.rampMin} onChange={(e) => setForm({ ...form, rampMin: e.target.value })} /></div>
               </div>
             )}
           </div>

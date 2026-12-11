@@ -22,8 +22,15 @@ export type RampStatus = "hit" | "solid" | "building" | "behind" | "missed" | "n
 
 export interface Benchmark { medianViews: number; meanViews: number; videos: number; creators: number }
 
+/** The four plain outcomes a reviewer acts on. */
+export type RampVerdict = "keep" | "wait" | "warn" | "let_go";
+
 export interface RampResult {
   status: RampStatus;
+  verdict: RampVerdict;
+  /** One plain sentence saying what to do. */
+  action: string;
+  daysSinceJoin: number | null;
   /** Days since their first post (0 if they haven't posted). */
   day: number;
   daysLeft: number;
@@ -60,9 +67,9 @@ export function campaignBenchmark(posts: (RampPost & { creatorId: string })[], n
 
 const fmt = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 100) / 10}K` : String(n));
 
-export function rampFor(o: {
+function rampCore(o: {
   firstPostAt: Date | null; joinedAt: Date | null; posts: RampPost[]; now: Date; settings: RampSettings; benchmark: Benchmark;
-}): RampResult {
+}): Omit<RampResult, "verdict" | "action" | "daysSinceJoin"> {
   const { firstPostAt, joinedAt, now, settings: s, benchmark } = o;
   const empty = { videos: 0, best: null, perPlatformBest: {}, medianViews: null, vsCampaign: null };
 
@@ -108,6 +115,35 @@ export function rampFor(o: {
   return { status: settled.length < 3 ? "too_early" : "building", ...base,
     note: `${daysLeft} days left to get a video above ${fmt(s.floorViews)}${best ? ` (best so far ${fmt(best.views)})` : ""}` };
 }
+
+/**
+ * The detailed status plus a plain verdict:
+ *   keep    – has a video above the floor on either platform (solid or viral)
+ *   wait    – too early to judge, nothing to do yet
+ *   warn    – past the halfway point with nothing above the floor yet (or hasn't started posting): send a warning
+ *   let_go  – the window is over with nothing above the floor (or joined a full window ago and never posted)
+ */
+export function rampFor(o: Parameters<typeof rampCore>[0]): RampResult {
+  const r = rampCore(o);
+  const s = o.settings;
+  const sinceJoin = o.joinedAt ? Math.floor((o.now.getTime() - o.joinedAt.getTime()) / DAY) : null;
+  const best = r.best ? `${fmt(r.best.views)} on ${r.best.platform}` : "nothing posted";
+  let verdict: RampVerdict, action: string;
+
+  if (r.status === "hit") { verdict = "keep"; action = `Keep — viral hit (${best})`; }
+  else if (r.status === "solid") { verdict = "keep"; action = `Keep — best video ${best}, above the ${fmt(s.floorViews)} floor`; }
+  else if (r.status === "missed") { verdict = "let_go"; action = `Let go — ${s.days} days since their first post and best video is only ${best} (needs ${fmt(s.floorViews)})`; }
+  else if (r.status === "no_posts") {
+    if (sinceJoin != null && sinceJoin >= s.days) { verdict = "let_go"; action = `Let go — joined ${sinceJoin} days ago and has never posted`; }
+    else { verdict = "warn"; action = `Warn — joined ${sinceJoin ?? "?"} days ago and hasn't posted yet`; }
+  } else if (r.day >= Math.ceil(s.days / 2)) {
+    verdict = "warn"; action = `Warn — day ${r.day} of ${s.days}, best video only ${best}. Needs a video above ${fmt(s.floorViews)} in ${r.daysLeft} days`;
+  } else { verdict = "wait"; action = `Wait — day ${r.day} of ${s.days}, no action yet (needs a video above ${fmt(s.floorViews)} by day ${s.days})`; }
+  return { ...r, verdict, action, daysSinceJoin: sinceJoin };
+}
+
+/** Most urgent first. */
+export const VERDICT_ORDER: Record<RampVerdict, number> = { let_go: 0, warn: 1, wait: 2, keep: 3 };
 
 /** Worst first, for a reviewer's attention. */
 export const RAMP_ORDER: Record<RampStatus, number> = { missed: 0, no_posts: 1, behind: 2, building: 3, too_early: 4, solid: 5, hit: 6 };

@@ -7,7 +7,7 @@ import { paceFor } from "@/lib/artie/pace";
 import { getSettings } from "@/lib/artie/sync";
 import { parseJson, firstPostDates } from "@/lib/artie/views";
 import { PROGRAMMES, type Programme } from "@/lib/artie/programme";
-import { rampFor, campaignBenchmark, RAMP_ORDER, type RampPost } from "@/lib/artie/ramp";
+import { rampFor, campaignBenchmark, VERDICT_ORDER, type RampPost } from "@/lib/artie/ramp";
 
 
 /** Everything the dashboard shows for one programme + cycle, as a plain object (Dates not yet serialised). */
@@ -100,9 +100,9 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
       const r = rampFor({ firstPostAt: first, joinedAt: joined, posts: byCreator.get(c.id) ?? [], now, settings: rs, benchmark });
       list.push({ id: c.id, name: c.name, avatarUrl: c.avatarUrl, firstPostAt: first?.toISOString() ?? null, joinedAt: joined?.toISOString() ?? null, ...r });
     }
-    list.sort((a, b) => RAMP_ORDER[a.status] - RAMP_ORDER[b.status] || b.day - a.day);
+    list.sort((a, b) => VERDICT_ORDER[a.verdict] - VERDICT_ORDER[b.verdict] || b.day - a.day);
     const counts: Record<string, number> = {};
-    for (const r of list) counts[r.status] = (counts[r.status] ?? 0) + 1;
+    for (const r of list) counts[r.verdict] = (counts[r.verdict] ?? 0) + 1;
     ramp = { settings: rs, benchmark, counts, creators: list };
   }
 

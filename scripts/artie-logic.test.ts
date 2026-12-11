@@ -426,5 +426,15 @@ ok(R(8, slow).status !== "behind", "before the halfway point nobody is 'behind'"
 ok(R(null, [], 10).status === "no_posts" && R(null, [], 3).status === "too_early", "joined 10 days ago, no posts: flagged; joined 3 days ago: too early");
 ok(R(14, [rp("tiktok", 2500, 6), rp("instagram", 2000, 7), rp("tiktok", 1800, 9), rp("instagram", 2100, 8), rp("tiktok", 2200, 10)]).status === "building", "typical views near the campaign median: on track, just no 10K video yet");
 
+// verdicts: the four plain outcomes
+const V = (first: number | null, posts: ReturnType<typeof rp>[], joined: number | null = first) => R(first, posts, joined);
+ok(V(8, [rp("tiktok", 25000, 6)]).verdict === "keep" && V(10, [rp("instagram", 4000, 8)]).verdict === "keep", "a video above the floor (viral or just solid) = keep");
+ok(V(4, [rp("tiktok", 500, 3)]).verdict === "wait" && V(9, [rp("tiktok", 800, 6)]).verdict === "wait", "early in the window, nothing above the floor yet = wait");
+ok(V(11, [rp("tiktok", 800, 9)]).verdict === "warn" && V(15, [rp("tiktok", 1500, 10), rp("instagram", 200, 9)]).verdict === "warn", "halfway through with nothing above the floor = warn");
+ok(V(25, [rp("tiktok", 1200, 20)]).verdict === "let_go" && V(25, [rp("tiktok", 1200, 20)]).action.startsWith("Let go"), "21 days up with nothing above the floor = let go, and the action says so");
+ok(V(null, [], 10).verdict === "warn" && V(null, [], 25).verdict === "let_go" && V(null, [], 3).verdict === "wait", "never posted: warn after a week, let go after a full window, wait if brand new");
+ok(V(25, [rp("tiktok", 9999, 20)]).verdict === "keep", "9,999 at the end of the window is a keep, not a removal");
+ok(["keep", "wait", "warn", "let_go"].includes(V(12, [rp("tiktok", 5000, 10)]).verdict) && V(12, [rp("tiktok", 5000, 10)]).action.length > 10, "every result carries a plain directive");
+
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

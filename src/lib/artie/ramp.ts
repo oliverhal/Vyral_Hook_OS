@@ -1,7 +1,7 @@
 // Ramp-up check for NEW creators: did they hit the ground running?
 //
 // The rule, in one line: within `days` of their first post, at least one video on ANY platform should have reached
-// `hitViews`. Best-of, not average — one platform being weak must not count against a creator whose other platform
+// the `floorViews` (an acceptable start) — and `hitViews` marks a viral hit. Best-of, not average — one platform being weak must not count against a creator whose other platform
 // is doing well (we want videos to go viral). Averages are only used for a softer "watch" flag, measured against the
 // campaign's own median so the bar moves with how the campaign is performing.
 //
@@ -11,13 +11,14 @@ const DAY = 24 * 3600 * 1000;
 
 export interface RampSettings {
   days: number; // length of the window from their first post (default 21)
-  hitViews: number; // one video this big on any platform = hit (default 10,000)
+  hitViews: number; // one video this big on any platform = a viral 'hit' (default 10,000)
+  floorViews: number; // best video under this when the window ends = review (default 3,000)
   minVideos: number; // mature videos needed before the "behind" comparison means anything (default 5)
 }
 
 export interface RampPost { platform: string; views: number; publishedAt: Date }
 
-export type RampStatus = "hit" | "building" | "behind" | "missed" | "no_posts" | "too_early";
+export type RampStatus = "hit" | "solid" | "building" | "behind" | "missed" | "no_posts" | "too_early";
 
 export interface Benchmark { medianViews: number; meanViews: number; videos: number; creators: number }
 
@@ -91,18 +92,22 @@ export function rampFor(o: {
   if (best && best.views >= s.hitViews) {
     return { status: "hit", ...base, note: `Hit the target: ${fmt(best.views)} on ${best.platform}` };
   }
+  // Above the floor: a decent start even though it isn't viral. Nobody here is a removal candidate.
+  if (best && best.views >= s.floorViews) {
+    return { status: "solid", ...base, note: `Best video ${fmt(best.views)} on ${best.platform} — above the ${fmt(s.floorViews)} floor${day < s.days ? `, ${daysLeft} days left to go viral` : ""}` };
+  }
   if (day >= s.days) {
     return { status: "missed", ...base,
-      note: `${s.days} days since first post and no video has reached ${fmt(s.hitViews)}${best ? ` (best ${fmt(best.views)} on ${best.platform})` : ""}` };
+      note: `${s.days} days since first post and no video above ${fmt(s.floorViews)}${best ? ` (best ${fmt(best.views)} on ${best.platform})` : " — nothing posted in the window"}` };
   }
   // Still inside the window. "behind" is only a watch flag: past the halfway point, enough settled videos, and
-  // typical views under half the campaign's.
+  // typical views under half the campaign's — and no video above the floor yet.
   if (day >= s.days / 2 && settled.length >= s.minVideos && vs != null && vs < 0.5) {
-    return { status: "behind", ...base, note: `Typical video is ${Math.round(vs * 100)}% of the campaign median — ${daysLeft} days left to land a ${fmt(s.hitViews)} video` };
+    return { status: "behind", ...base, note: `Typical video is ${Math.round(vs * 100)}% of the campaign median and nothing above ${fmt(s.floorViews)} yet — ${daysLeft} days left` };
   }
   return { status: settled.length < 3 ? "too_early" : "building", ...base,
-    note: `${daysLeft} days left to land a ${fmt(s.hitViews)} video${best ? ` (best so far ${fmt(best.views)})` : ""}` };
+    note: `${daysLeft} days left to get a video above ${fmt(s.floorViews)}${best ? ` (best so far ${fmt(best.views)})` : ""}` };
 }
 
 /** Worst first, for a reviewer's attention. */
-export const RAMP_ORDER: Record<RampStatus, number> = { missed: 0, no_posts: 1, behind: 2, building: 3, too_early: 4, hit: 5 };
+export const RAMP_ORDER: Record<RampStatus, number> = { missed: 0, no_posts: 1, behind: 2, building: 3, too_early: 4, solid: 5, hit: 6 };

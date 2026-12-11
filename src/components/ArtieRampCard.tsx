@@ -7,14 +7,14 @@ import { cn } from "@/lib/utils";
 
 export interface RampRow {
   id: string; name: string; avatarUrl: string | null;
-  status: "hit" | "building" | "behind" | "missed" | "no_posts" | "too_early";
+  status: "hit" | "solid" | "building" | "behind" | "missed" | "no_posts" | "too_early";
   day: number; daysLeft: number; videos: number;
   best: { views: number; platform: string } | null;
   perPlatformBest: Record<string, number>;
   medianViews: number | null; vsCampaign: number | null; note: string;
 }
 export interface RampData {
-  settings: { days: number; hitViews: number; minVideos: number };
+  settings: { days: number; hitViews: number; floorViews: number; minVideos: number };
   benchmark: { medianViews: number; meanViews: number; videos: number; creators: number };
   counts: Record<string, number>;
   creators: RampRow[];
@@ -28,7 +28,8 @@ const BADGE: Record<RampRow["status"], { label: string; cls: string }> = {
   behind: { label: "Watch", cls: "bg-amber-100 text-amber-800" },
   building: { label: "Building", cls: "bg-sky-50 text-sky-700" },
   too_early: { label: "Too early", cls: "bg-slate-100 text-slate-500" },
-  hit: { label: "Hit", cls: "bg-emerald-100 text-emerald-700" },
+  solid: { label: "Solid", cls: "bg-emerald-50 text-emerald-700" },
+  hit: { label: "Viral hit", cls: "bg-emerald-100 text-emerald-800" },
 };
 
 // New creators and whether they've hit the ground running. Flags only — nothing here removes anyone.
@@ -46,9 +47,9 @@ export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; pro
         <div className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center flex-shrink-0"><Rocket className="w-5 h-5" /></div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-slate-900 leading-tight">New creators — ramp-up</p>
-          <p className="text-xs text-slate-500">Target: one video on any platform reaching {views(s.hitViews)} within {s.days} days of their first post · {ramp.creators.length} creator{ramp.creators.length === 1 ? "" : "s"} being tracked</p>
+          <p className="text-xs text-slate-500">First {s.days} days after their first post: best video on any platform above {views(s.floorViews)} to stay, {views(s.hitViews)}+ = viral · {ramp.creators.length} creator{ramp.creators.length === 1 ? "" : "s"} tracked</p>
         </div>
-        <div className="hidden sm:flex gap-1.5 flex-wrap justify-end">{(["missed", "no_posts", "behind", "building", "too_early", "hit"] as const).map(chip)}</div>
+        <div className="hidden sm:flex gap-1.5 flex-wrap justify-end">{(["missed", "no_posts", "behind", "building", "too_early", "solid", "hit"] as const).map(chip)}</div>
         <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
       </button>
 
@@ -56,7 +57,7 @@ export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; pro
         <div className="px-4 sm:px-5 pb-5">
           <p className="text-xs text-slate-500 mb-3">
             Campaign benchmark (settled videos, last 30 days): <strong className="text-slate-700">median {views(b.medianViews)}</strong> · mean {views(b.meanViews)} per video across {b.creators} creators.
-            The best video on either platform counts, so a strong TikTok isn’t held back by a weak Instagram. “Watch” = typical video under half the campaign median after the halfway point. “Review” = the window has ended with no {views(s.hitViews)} video — your call, nothing is removed automatically.
+            The best video on either platform counts, so a strong TikTok isn’t held back by a weak Instagram. “Watch” = typical video under half the campaign median after the halfway point. “Review” = the window ended with no video above {views(s.floorViews)}. “Solid” = above the floor but not viral. Your call — nothing is removed automatically.
           </p>
           <div className="flex gap-1.5 mb-3">
             {(["attention", "all"] as const).map((k) => (

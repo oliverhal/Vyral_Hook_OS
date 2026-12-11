@@ -392,7 +392,7 @@ ok(appKey(shufl) === "dedicated", "a dedicated Shufl key takes precedence over t
 for (const [k, v] of [["REVENUECAT_SECRET_KEY", keep.a], ["REVENUECAT_SECRET_KEY_SHUFL", keep.b], ["REVENUECAT_SECRET_KEY_SMISEEK", keep.c]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 
 // ── ramp-up check for new creators ───────────────────────────────────────
-const RS: RampSettings = { days: 21, hitViews: 10000, minVideos: 5 };
+const RS: RampSettings = { days: 21, hitViews: 10000, floorViews: 3000, minVideos: 5 };
 const RNOW = new Date("2026-12-11T12:00:00Z");
 const ago = (d: number) => new Date(RNOW.getTime() - d * 86400000);
 const rp = (platform: string, views: number, daysAgo: number) => ({ platform, views, publishedAt: ago(daysAgo) });
@@ -410,11 +410,13 @@ ok(bm.videos === 3 && bm.medianViews === 3000 && bm.meanViews === 3000 && bm.cre
 
 ok(R(10, [rp("tiktok", 25000, 8), rp("instagram", 300, 8)]).status === "hit", "one big video on one platform is a hit — the weak Instagram one doesn't count against them");
 ok(R(10, [rp("instagram", 25000, 8), rp("tiktok", 100, 8)]).best?.platform === "instagram", "the best video can be on either platform");
-ok(R(25, [rp("tiktok", 9999, 20), rp("instagram", 800, 22)]).status === "missed", "21+ days in, best video 9,999 (just under 10K): needs review");
+ok(R(25, [rp("tiktok", 9999, 20), rp("instagram", 800, 22)]).status === "solid", "21+ days in, best video 9,999: above the 3K floor — solid, not a removal candidate");
+ok(R(25, [rp("tiktok", 2999, 20), rp("instagram", 800, 22)]).status === "missed", "21+ days in, best video 2,999 (just under the 3K floor): needs review");
 ok(R(25, [rp("tiktok", 10000, 20)]).status === "hit", "exactly 10K counts");
-ok(R(25, [rp("tiktok", 50000, 2)]).status === "missed", "a big video AFTER the window (posted on day 23) doesn't rescue the window");
+ok(R(25, [rp("tiktok", 400, 20), rp("tiktok", 50000, 2)]).status === "missed", "a big video AFTER the window (posted on day 23) doesn't rescue the window");
 ok(R(30, [rp("tiktok", 200, 29), rp("tiktok", 30000, 15)]).status === "hit", "first post 30 days ago, a 30K video on day 15: inside their window, so a hit")
 ok(R(30, [rp("tiktok", 200, 29), rp("tiktok", 30000, 5)]).status === "missed", "first post 30 days ago, the 30K video came on day 25: outside the window, doesn't count")
+ok(R(10, [rp("tiktok", 4000, 8), rp("instagram", 200, 8)]).status === "solid", "10 days in with a 4K video: already above the floor, still time to go viral")
 ok(R(5, [rp("tiktok", 400, 4), rp("tiktok", 600, 4)]).status === "too_early", "5 days in with a couple of fresh videos: too early to say");
 const slow = [rp("tiktok", 400, 12), rp("tiktok", 500, 11), rp("instagram", 300, 10), rp("tiktok", 600, 9), rp("instagram", 450, 8), rp("tiktok", 350, 6)];
 const bh = R(14, slow);

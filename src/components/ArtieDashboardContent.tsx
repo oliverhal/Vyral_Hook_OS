@@ -47,7 +47,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
   const [approvingAll, setApprovingAll] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [form, setForm] = useState({ url: "", client: "Artie", countMode: "unique", perDay: "2", showPace: true, showRank: true, threshold: "100000", amount: "50", currency: "USD", bonusEnabled: true, cost: "", target: "", rampOn: true, rampDays: "21", rampViews: "10000", rampMin: "5" });
+  const [form, setForm] = useState({ url: "", client: "Artie", countMode: "unique", perDay: "2", showPace: true, showRank: true, threshold: "100000", amount: "50", currency: "USD", bonusEnabled: true, cost: "", target: "", rampOn: true, rampDays: "21", rampViews: "10000", rampFloor: "3000", rampMin: "5" });
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
     const json = await res.json().catch(() => null);
     if (!res.ok) { setError(json?.error ?? `Failed to load (HTTP ${res.status})`); return; }
     setError(""); setData(json);
-    setForm({ url: json.settings.payrollSheetUrl ?? "", client: json.settings.payrollClient ?? "", countMode: json.settings.countMode ?? "unique", perDay: String(json.settings.videosPerDay ?? 2), showPace: json.settings.showPaceToCreators !== false, showRank: json.settings.showRankToCreators !== false, threshold: String(json.settings.bonusThreshold), amount: String(json.settings.bonusAmount), currency: json.settings.currency, bonusEnabled: json.bonusEnabled !== false, cost: json.monthlyCostPerCreator != null ? String(json.monthlyCostPerCreator) : "", target: json.targetCreators != null ? String(json.targetCreators) : "", rampOn: json.settings.rampEnabled !== false, rampDays: String(json.settings.rampDays ?? 21), rampViews: String(json.settings.rampHitViews ?? 10000), rampMin: String(json.settings.rampMinVideos ?? 5) });
+    setForm({ url: json.settings.payrollSheetUrl ?? "", client: json.settings.payrollClient ?? "", countMode: json.settings.countMode ?? "unique", perDay: String(json.settings.videosPerDay ?? 2), showPace: json.settings.showPaceToCreators !== false, showRank: json.settings.showRankToCreators !== false, threshold: String(json.settings.bonusThreshold), amount: String(json.settings.bonusAmount), currency: json.settings.currency, bonusEnabled: json.bonusEnabled !== false, cost: json.monthlyCostPerCreator != null ? String(json.monthlyCostPerCreator) : "", target: json.targetCreators != null ? String(json.targetCreators) : "", rampOn: json.settings.rampEnabled !== false, rampDays: String(json.settings.rampDays ?? 21), rampViews: String(json.settings.rampHitViews ?? 10000), rampFloor: String(json.settings.rampFloorViews ?? 3000), rampMin: String(json.settings.rampMinVideos ?? 5) });
     if (!json.settings.payrollSheetUrl) setShowSettings(true);
   }, [api]);
 
@@ -157,7 +157,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
     setSaving(true);
     const res = await fetch(`${api}/settings`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payrollSheetUrl: form.url, payrollClient: form.client, countMode: form.countMode, videosPerDay: Number(form.perDay), showPaceToCreators: form.showPace, showRankToCreators: form.showRank, rampEnabled: form.rampOn, rampDays: Number(form.rampDays), rampHitViews: Number(form.rampViews), rampMinVideos: Number(form.rampMin), bonusEnabled: form.bonusEnabled, bonusThreshold: Number(form.threshold), bonusAmount: Number(form.amount), targetCreators: form.target.trim() === "" ? null : Number(form.target), monthlyCostPerCreator: form.cost.trim() === "" ? null : Number(form.cost), currency: form.currency.toUpperCase() }),
+      body: JSON.stringify({ payrollSheetUrl: form.url, payrollClient: form.client, countMode: form.countMode, videosPerDay: Number(form.perDay), showPaceToCreators: form.showPace, showRankToCreators: form.showRank, rampEnabled: form.rampOn, rampDays: Number(form.rampDays), rampHitViews: Number(form.rampViews), rampFloorViews: Number(form.rampFloor), rampMinVideos: Number(form.rampMin), bonusEnabled: form.bonusEnabled, bonusThreshold: Number(form.threshold), bonusAmount: Number(form.amount), targetCreators: form.target.trim() === "" ? null : Number(form.target), monthlyCostPerCreator: form.cost.trim() === "" ? null : Number(form.cost), currency: form.currency.toUpperCase() }),
     });
     const json = await res.json().catch(() => null);
     setSaving(false);
@@ -264,12 +264,13 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
           <div>
             <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" className="mt-0.5 accent-blue-600" checked={form.rampOn} onChange={(e) => setForm({ ...form, rampOn: e.target.checked })} />
-              <span>Track <strong>new creators’ ramp-up</strong>: flag anyone who hasn’t landed one video on any platform with the views below within the window from their first post. Flags only — nobody is removed automatically.</span>
+              <span>Track <strong>new creators’ ramp-up</strong>: flag anyone whose best video on any platform hasn’t reached the floor within the window from their first post (and mark viral hits). Flags only — nobody is removed automatically.</span>
             </label>
             {form.rampOn && (
-              <div className="grid grid-cols-3 gap-3 mt-3 max-w-2xl">
+              <div className="grid grid-cols-4 gap-3 mt-3 max-w-3xl">
                 <div><label className="label">Window (days from first post)</label><input className="input" value={form.rampDays} onChange={(e) => setForm({ ...form, rampDays: e.target.value })} /></div>
-                <div><label className="label">Target views for one video</label><input className="input" value={form.rampViews} onChange={(e) => setForm({ ...form, rampViews: e.target.value })} /></div>
+                <div><label className="label">Floor: best video must reach</label><input className="input" value={form.rampFloor} onChange={(e) => setForm({ ...form, rampFloor: e.target.value })} /></div>
+                <div><label className="label">Viral hit: one video reaching</label><input className="input" value={form.rampViews} onChange={(e) => setForm({ ...form, rampViews: e.target.value })} /></div>
                 <div><label className="label">Min. videos before judging typical views</label><input className="input" value={form.rampMin} onChange={(e) => setForm({ ...form, rampMin: e.target.value })} /></div>
               </div>
             )}

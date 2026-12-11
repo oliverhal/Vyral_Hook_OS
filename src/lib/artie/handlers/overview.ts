@@ -75,7 +75,7 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
   let ramp: unknown = null;
   if (rampOn) {
     const DAY = 24 * 3600 * 1000;
-    const rs = { days: settings.rampDays, hitViews: settings.rampHitViews, minVideos: settings.rampMinVideos };
+    const rs = { days: settings.rampDays, hitViews: settings.rampHitViews, floorViews: settings.rampFloorViews, minVideos: settings.rampMinVideos };
     const recent = await prisma.artiePost.findMany({
       where: { creatorId: { in: ids }, publishedAt: { gte: new Date(now.getTime() - 90 * DAY) } },
       select: { creatorId: true, platform: true, views: true, publishedAt: true },
@@ -92,10 +92,10 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
       // Only genuinely NEW creators. We only store posts from a while back, so someone whose first post sits right at the
       // start of our data may really have started earlier — skip them rather than guess.
       if (first) {
-        if (now.getTime() - first.getTime() > 75 * DAY) continue; // window long over
+        // Show creators in their window plus two weeks after it (time to act on a 'review'); older ones were decided long ago.
+        if (now.getTime() - first.getTime() > (rs.days + 14) * DAY) continue;
         const truncated = first.getTime() <= horizon + 3 * DAY && (!joined || joined.getTime() < horizon);
         if (truncated) continue;
-        if (joined && now.getTime() - joined.getTime() > 120 * DAY && now.getTime() - first.getTime() > rs.days * DAY) continue; // long-standing creator
       } else if (!joined || now.getTime() - joined.getTime() > 45 * DAY) continue; // on the roster, never posted, not recent
       const r = rampFor({ firstPostAt: first, joinedAt: joined, posts: byCreator.get(c.id) ?? [], now, settings: rs, benchmark });
       list.push({ id: c.id, name: c.name, avatarUrl: c.avatarUrl, firstPostAt: first?.toISOString() ?? null, joinedAt: joined?.toISOString() ?? null, ...r });
@@ -120,7 +120,7 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
       prevKey: shiftCycle(cycle, -1).key, nextKey: shiftCycle(cycle, 1).key, isCurrent: cycle.key === cycleFor(now).key },
     creators: rows,
     settings: {
-      payrollSheetUrl: settings.payrollSheetUrl, payrollClient: settings.payrollClient, countMode: settings.countMode, videosPerDay: settings.videosPerDay, showPaceToCreators: settings.showPaceToCreators, showRankToCreators: settings.showRankToCreators, rampEnabled: rampOn, rampDays: settings.rampDays, rampHitViews: settings.rampHitViews, rampMinVideos: settings.rampMinVideos, bonusEnabled: settings.bonusEnabled, bonusThreshold: settings.bonusThreshold, bonusAmount: settings.bonusAmount,
+      payrollSheetUrl: settings.payrollSheetUrl, payrollClient: settings.payrollClient, countMode: settings.countMode, videosPerDay: settings.videosPerDay, showPaceToCreators: settings.showPaceToCreators, showRankToCreators: settings.showRankToCreators, rampEnabled: rampOn, rampDays: settings.rampDays, rampHitViews: settings.rampHitViews, rampFloorViews: settings.rampFloorViews, rampMinVideos: settings.rampMinVideos, bonusEnabled: settings.bonusEnabled, bonusThreshold: settings.bonusThreshold, bonusAmount: settings.bonusAmount,
       currency: settings.currency, lastRosterSyncAt: settings.lastRosterSyncAt, lastVideoSyncAt: settings.lastVideoSyncAt,
       lastSyncError: settings.lastSyncError,
       unmappedRows: parseJson(settings.unmappedRows, []), unmatchedAccounts: parseJson(settings.unmatchedAccounts, []),

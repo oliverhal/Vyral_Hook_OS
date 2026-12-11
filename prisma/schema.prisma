@@ -406,7 +406,8 @@ model ArtieSettings {
   bonusAmount      Float     @default(50)
   rampEnabled      Boolean? // new-creator ramp-up check; null = the programme's default (on for Artie)
   rampDays         Int       @default(21) // window from a creator's first post
-  rampHitViews     Int       @default(10000) // one video this big on any platform within the window = hit
+  rampHitViews     Int       @default(10000) // one video this big on any platform within the window = a 'hit' (viral)
+  rampFloorViews   Int       @default(3000) // below this at the end of the window = review; between floor and hit = 'solid'
   rampMinVideos    Int       @default(5) // settled videos needed before judging a creator's typical views
   targetCreators   Int? // the headcount the client asked for; the programme goal is built on this, not on the (deliberately larger) roster
   monthlyCostPerCreator Float? // programme goal: fixed €/month creator budget per creator (from the client's pricing sheet); null = derive from average rate

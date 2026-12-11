@@ -40,6 +40,7 @@ export interface RampResult {
   best: { views: number; platform: string } | null;
   perPlatformBest: Record<string, number>;
   medianViews: number | null; // of videos old enough to have settled
+  avgViews: number | null; // mean views per video over the same settled videos (what 'a typical post gets', virals included)
   vsCampaign: number | null; // their median ÷ campaign median
   note: string;
 }
@@ -73,7 +74,7 @@ function rampCore(o: {
   firstPostAt: Date | null; joinedAt: Date | null; posts: RampPost[]; now: Date; settings: RampSettings; benchmark: Benchmark;
 }): Omit<RampResult, "verdict" | "action" | "daysSinceJoin"> {
   const { firstPostAt, joinedAt, now, settings: s, benchmark } = o;
-  const empty = { videos: 0, best: null, perPlatformBest: {}, medianViews: null, vsCampaign: null };
+  const empty = { videos: 0, best: null, perPlatformBest: {}, medianViews: null, avgViews: null, vsCampaign: null };
 
   // Haven't posted at all: only a concern once they've been on the roster for a week.
   if (!firstPostAt) {
@@ -96,7 +97,8 @@ function rampCore(o: {
   const settled = inWindow.filter((p) => now.getTime() - p.publishedAt.getTime() >= MATURE_AFTER_DAYS * DAY).map((p) => p.views);
   const med = settled.length ? Math.round(median(settled)) : null;
   const vs = med != null && benchmark.medianViews > 0 ? Math.round((med / benchmark.medianViews) * 100) / 100 : null;
-  const base = { day, daysLeft, videos: inWindow.length, best, perPlatformBest, medianViews: med, vsCampaign: vs };
+  const avg = settled.length ? Math.round(settled.reduce((a, b) => a + b, 0) / settled.length) : null;
+  const base = { day, daysLeft, videos: inWindow.length, best, perPlatformBest, medianViews: med, avgViews: avg, vsCampaign: vs };
 
   if (best && best.views >= s.hitViews) {
     return { status: "hit", ...base, note: `Hit the target: ${fmt(best.views)} on ${best.platform}` };
@@ -165,7 +167,8 @@ export function rollingFor(o: { firstPostAt: Date | null; joinedAt: Date | null;
   const vs = med != null && o.benchmark.medianViews > 0 ? Math.round((med / o.benchmark.medianViews) * 100) / 100 : null;
   const history = o.firstPostAt ? Math.floor((now.getTime() - o.firstPostAt.getTime()) / DAY) : 0;
   const sinceJoin = o.joinedAt ? Math.floor((now.getTime() - o.joinedAt.getTime()) / DAY) : null;
-  const base = { day: history, daysLeft: 0, videos: w21.length, best: best21, perPlatformBest, medianViews: med, vsCampaign: vs, daysSinceJoin: sinceJoin };
+  const avg = settled.length ? Math.round(settled.reduce((a, b) => a + b, 0) / settled.length) : null;
+  const base = { day: history, daysLeft: 0, videos: w21.length, best: best21, perPlatformBest, medianViews: med, avgViews: avg, vsCampaign: vs, daysSinceJoin: sinceJoin };
   const where = (b: RampResult["best"]) => (b ? `${fmt(b.views)} on ${b.platform}` : "nothing posted");
 
   if (best21 && best21.views >= s.hitViews) return { status: "hit", verdict: "keep", action: `Keep — viral in the last ${warnDays} days (${where(best21)})`, ...base, note: "" };

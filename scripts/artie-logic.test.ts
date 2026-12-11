@@ -8,6 +8,7 @@ import { nudgeFacts, creatorNudge, nudgeMessage } from "../src/lib/artie/nudge";
 import { summariseProgramme, publicView, type OverviewLike } from "../src/lib/artie/summary";
 import { secretMatches, bearerFrom } from "../src/lib/artie/trackerAuth";
 import { EUR_TO_USD, PROGRAMMES, isProgramme } from "../src/lib/artie/programme";
+import { rampFor, campaignBenchmark, median, type RampSettings } from "../src/lib/artie/ramp";
 import { isArtieReviewer, isArtieOnly } from "../src/lib/artieAccess";
 import { STUDIO_APPS, studioApp, appKey } from "../src/lib/appStudio";
 import { needsLinkCheck, SIMILAR_VIEWS_RATIO, countVideos, detectCandidates, type CountPost } from "../src/lib/artie/bonus";
@@ -389,6 +390,39 @@ ok(appKey(smi) === "smi" && appKey(shufl) === "legacy", "setting SmiSeek's own k
 process.env.REVENUECAT_SECRET_KEY_SHUFL = "dedicated";
 ok(appKey(shufl) === "dedicated", "a dedicated Shufl key takes precedence over the legacy one");
 for (const [k, v] of [["REVENUECAT_SECRET_KEY", keep.a], ["REVENUECAT_SECRET_KEY_SHUFL", keep.b], ["REVENUECAT_SECRET_KEY_SMISEEK", keep.c]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+
+// ── ramp-up check for new creators ───────────────────────────────────────
+const RS: RampSettings = { days: 21, hitViews: 10000, minVideos: 5 };
+const RNOW = new Date("2026-12-11T12:00:00Z");
+const ago = (d: number) => new Date(RNOW.getTime() - d * 86400000);
+const rp = (platform: string, views: number, daysAgo: number) => ({ platform, views, publishedAt: ago(daysAgo) });
+const bench = { medianViews: 2000, meanViews: 6000, videos: 500, creators: 40 };
+const R = (first: number | null, posts: ReturnType<typeof rp>[], joined: number | null = first) =>
+  rampFor({ firstPostAt: first == null ? null : ago(first), joinedAt: joined == null ? null : ago(joined), posts, now: RNOW, settings: RS, benchmark: bench });
+
+ok(median([1, 3, 2]) === 2 && median([1, 2, 3, 4]) === 2.5 && median([]) === 0, "median");
+const bm = campaignBenchmark([
+  { creatorId: "a", ...rp("instagram", 1000, 5) }, { creatorId: "a", ...rp("instagram", 3000, 6) }, { creatorId: "b", ...rp("tiktok", 5000, 10) },
+  { creatorId: "b", ...rp("tiktok", 900000, 1) }, // too fresh: still gathering views, left out
+  { creatorId: "c", ...rp("tiktok", 7000, 45) }, // older than 30 days: left out
+], RNOW);
+ok(bm.videos === 3 && bm.medianViews === 3000 && bm.meanViews === 3000 && bm.creators === 2, "benchmark: settled videos from the last 30 days only (3 videos, median 3,000)");
+
+ok(R(10, [rp("tiktok", 25000, 8), rp("instagram", 300, 8)]).status === "hit", "one big video on one platform is a hit — the weak Instagram one doesn't count against them");
+ok(R(10, [rp("instagram", 25000, 8), rp("tiktok", 100, 8)]).best?.platform === "instagram", "the best video can be on either platform");
+ok(R(25, [rp("tiktok", 9999, 20), rp("instagram", 800, 22)]).status === "missed", "21+ days in, best video 9,999 (just under 10K): needs review");
+ok(R(25, [rp("tiktok", 10000, 20)]).status === "hit", "exactly 10K counts");
+ok(R(25, [rp("tiktok", 50000, 2)]).status === "missed", "a big video AFTER the window (posted on day 23) doesn't rescue the window");
+ok(R(30, [rp("tiktok", 200, 29), rp("tiktok", 30000, 15)]).status === "hit", "first post 30 days ago, a 30K video on day 15: inside their window, so a hit")
+ok(R(30, [rp("tiktok", 200, 29), rp("tiktok", 30000, 5)]).status === "missed", "first post 30 days ago, the 30K video came on day 25: outside the window, doesn't count")
+ok(R(5, [rp("tiktok", 400, 4), rp("tiktok", 600, 4)]).status === "too_early", "5 days in with a couple of fresh videos: too early to say");
+const slow = [rp("tiktok", 400, 12), rp("tiktok", 500, 11), rp("instagram", 300, 10), rp("tiktok", 600, 9), rp("instagram", 450, 8), rp("tiktok", 350, 6)];
+const bh = R(14, slow);
+ok(bh.status === "behind" && bh.vsCampaign !== null && bh.vsCampaign < 0.5 && bh.daysLeft === 7, "two weeks in, 6 settled videos at ~20% of the campaign median: 'behind' (a watch flag) with 7 days left");
+ok(R(14, slow.slice(0, 3)).status === "building" || R(14, slow.slice(0, 3)).status === "too_early", "not enough settled videos: no 'behind' judgement");
+ok(R(8, slow).status !== "behind", "before the halfway point nobody is 'behind'");
+ok(R(null, [], 10).status === "no_posts" && R(null, [], 3).status === "too_early", "joined 10 days ago, no posts: flagged; joined 3 days ago: too early");
+ok(R(14, [rp("tiktok", 2500, 6), rp("instagram", 2000, 7), rp("tiktok", 1800, 9), rp("instagram", 2100, 8), rp("tiktok", 2200, 10)]).status === "building", "typical views near the campaign median: on track, just no 10K video yet");
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

@@ -7,6 +7,7 @@ import { paceFor } from "@/lib/artie/pace";
 import { getSettings } from "@/lib/artie/sync";
 import { parseJson, firstPostDates } from "@/lib/artie/views";
 import { PROGRAMMES, type Programme } from "@/lib/artie/programme";
+import { rampFor, campaignBenchmark, RAMP_ORDER, type RampPost } from "@/lib/artie/ramp";
 
 
 /** Everything the dashboard shows for one programme + cycle, as a plain object (Dates not yet serialised). */
@@ -69,6 +70,42 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
     rejectedCount: candidates.filter((c) => c.status === "rejected").length,
   };
 
+  // New-creator ramp-up check (flags only — nothing here removes anyone). Looks back 90 days, whatever cycle is shown.
+  const rampOn = settings.rampEnabled ?? PROGRAMMES[programme].defaults.rampEnabled;
+  let ramp: unknown = null;
+  if (rampOn) {
+    const DAY = 24 * 3600 * 1000;
+    const rs = { days: settings.rampDays, hitViews: settings.rampHitViews, minVideos: settings.rampMinVideos };
+    const recent = await prisma.artiePost.findMany({
+      where: { creatorId: { in: ids }, publishedAt: { gte: new Date(now.getTime() - 90 * DAY) } },
+      select: { creatorId: true, platform: true, views: true, publishedAt: true },
+    });
+    const benchmark = campaignBenchmark(recent, now);
+    const horizon = Math.min(...Array.from(firsts.values()).map((d) => d.getTime()), now.getTime()); // earliest post we've ever stored
+    const byCreator = new Map<string, RampPost[]>();
+    for (const p of recent) (byCreator.get(p.creatorId) ?? byCreator.set(p.creatorId, []).get(p.creatorId)!).push(p);
+
+    const list = [];
+    for (const c of creators) {
+      const first = firsts.get(c.id) ?? null;
+      const joined = c.startDate ?? null;
+      // Only genuinely NEW creators. We only store posts from a while back, so someone whose first post sits right at the
+      // start of our data may really have started earlier — skip them rather than guess.
+      if (first) {
+        if (now.getTime() - first.getTime() > 75 * DAY) continue; // window long over
+        const truncated = first.getTime() <= horizon + 3 * DAY && (!joined || joined.getTime() < horizon);
+        if (truncated) continue;
+        if (joined && now.getTime() - joined.getTime() > 120 * DAY && now.getTime() - first.getTime() > rs.days * DAY) continue; // long-standing creator
+      } else if (!joined || now.getTime() - joined.getTime() > 45 * DAY) continue; // on the roster, never posted, not recent
+      const r = rampFor({ firstPostAt: first, joinedAt: joined, posts: byCreator.get(c.id) ?? [], now, settings: rs, benchmark });
+      list.push({ id: c.id, name: c.name, avatarUrl: c.avatarUrl, firstPostAt: first?.toISOString() ?? null, joinedAt: joined?.toISOString() ?? null, ...r });
+    }
+    list.sort((a, b) => RAMP_ORDER[a.status] - RAMP_ORDER[b.status] || b.day - a.day);
+    const counts: Record<string, number> = {};
+    for (const r of list) counts[r.status] = (counts[r.status] ?? 0) + 1;
+    ramp = { settings: rs, benchmark, counts, creators: list };
+  }
+
   // The goal is built on the headcount the client asked for, not on the roster (which is deliberately bigger).
   const targetCreators = settings.targetCreators ?? PROGRAMMES[programme].defaults.targetCreators;
 
@@ -76,13 +113,14 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
     programme: { id: programme, label: PROGRAMMES[programme].label },
     bonusEnabled: settings.bonusEnabled,
     targetCreators,
+    ramp,
     monthlyCostPerCreator: settings.monthlyCostPerCreator ?? PROGRAMMES[programme].defaults.monthlyCostPerCreator,
     bonusSummary,
     cycle: { key: cycle.key, start: cycle.start, end: cycle.end, startLabel: cycle.startLabel, endLabel: cycle.endLabel,
       prevKey: shiftCycle(cycle, -1).key, nextKey: shiftCycle(cycle, 1).key, isCurrent: cycle.key === cycleFor(now).key },
     creators: rows,
     settings: {
-      payrollSheetUrl: settings.payrollSheetUrl, payrollClient: settings.payrollClient, countMode: settings.countMode, videosPerDay: settings.videosPerDay, showPaceToCreators: settings.showPaceToCreators, showRankToCreators: settings.showRankToCreators, bonusEnabled: settings.bonusEnabled, bonusThreshold: settings.bonusThreshold, bonusAmount: settings.bonusAmount,
+      payrollSheetUrl: settings.payrollSheetUrl, payrollClient: settings.payrollClient, countMode: settings.countMode, videosPerDay: settings.videosPerDay, showPaceToCreators: settings.showPaceToCreators, showRankToCreators: settings.showRankToCreators, rampEnabled: rampOn, rampDays: settings.rampDays, rampHitViews: settings.rampHitViews, rampMinVideos: settings.rampMinVideos, bonusEnabled: settings.bonusEnabled, bonusThreshold: settings.bonusThreshold, bonusAmount: settings.bonusAmount,
       currency: settings.currency, lastRosterSyncAt: settings.lastRosterSyncAt, lastVideoSyncAt: settings.lastVideoSyncAt,
       lastSyncError: settings.lastSyncError,
       unmappedRows: parseJson(settings.unmappedRows, []), unmatchedAccounts: parseJson(settings.unmatchedAccounts, []),

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import ArtieCreatorRow from "./ArtieCreatorRow";
 import ArtieHowItWorks from "./ArtieHowItWorks";
 import ArtieGoalTracker from "./ArtieGoalTracker";
+import ArtieRampCard, { type RampData } from "./ArtieRampCard";
 import { goalFor } from "@/lib/artie/goal";
 import { nudgeMessage } from "@/lib/artie/nudge";
 import type { ArtieRow } from "./artieTypes";
@@ -17,6 +18,7 @@ interface Overview {
   programme?: { id: string; label: string };
   bonusEnabled?: boolean;
   targetCreators?: number | null;
+  ramp?: RampData | null;
   monthlyCostPerCreator?: number | null;
   cycle: { key: string; start: string; end: string; startLabel: string; endLabel: string; prevKey: string; nextKey: string; isCurrent: boolean };
   bonusSummary: { givenCount: number; givenAmount: number; pendingCount: number; pendingAmount: number; pendingLinkChecks: number; pendingPlainAmount: number; rejectedCount: number };
@@ -45,7 +47,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
   const [approvingAll, setApprovingAll] = useState(false);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [form, setForm] = useState({ url: "", client: "Artie", countMode: "unique", perDay: "2", showPace: true, showRank: true, threshold: "100000", amount: "50", currency: "USD", bonusEnabled: true, cost: "", target: "" });
+  const [form, setForm] = useState({ url: "", client: "Artie", countMode: "unique", perDay: "2", showPace: true, showRank: true, threshold: "100000", amount: "50", currency: "USD", bonusEnabled: true, cost: "", target: "", rampOn: true, rampDays: "21", rampViews: "10000", rampMin: "5" });
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
     const json = await res.json().catch(() => null);
     if (!res.ok) { setError(json?.error ?? `Failed to load (HTTP ${res.status})`); return; }
     setError(""); setData(json);
-    setForm({ url: json.settings.payrollSheetUrl ?? "", client: json.settings.payrollClient ?? "", countMode: json.settings.countMode ?? "unique", perDay: String(json.settings.videosPerDay ?? 2), showPace: json.settings.showPaceToCreators !== false, showRank: json.settings.showRankToCreators !== false, threshold: String(json.settings.bonusThreshold), amount: String(json.settings.bonusAmount), currency: json.settings.currency, bonusEnabled: json.bonusEnabled !== false, cost: json.monthlyCostPerCreator != null ? String(json.monthlyCostPerCreator) : "", target: json.targetCreators != null ? String(json.targetCreators) : "" });
+    setForm({ url: json.settings.payrollSheetUrl ?? "", client: json.settings.payrollClient ?? "", countMode: json.settings.countMode ?? "unique", perDay: String(json.settings.videosPerDay ?? 2), showPace: json.settings.showPaceToCreators !== false, showRank: json.settings.showRankToCreators !== false, threshold: String(json.settings.bonusThreshold), amount: String(json.settings.bonusAmount), currency: json.settings.currency, bonusEnabled: json.bonusEnabled !== false, cost: json.monthlyCostPerCreator != null ? String(json.monthlyCostPerCreator) : "", target: json.targetCreators != null ? String(json.targetCreators) : "", rampOn: json.settings.rampEnabled !== false, rampDays: String(json.settings.rampDays ?? 21), rampViews: String(json.settings.rampHitViews ?? 10000), rampMin: String(json.settings.rampMinVideos ?? 5) });
     if (!json.settings.payrollSheetUrl) setShowSettings(true);
   }, [api]);
 
@@ -155,7 +157,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
     setSaving(true);
     const res = await fetch(`${api}/settings`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payrollSheetUrl: form.url, payrollClient: form.client, countMode: form.countMode, videosPerDay: Number(form.perDay), showPaceToCreators: form.showPace, showRankToCreators: form.showRank, bonusEnabled: form.bonusEnabled, bonusThreshold: Number(form.threshold), bonusAmount: Number(form.amount), targetCreators: form.target.trim() === "" ? null : Number(form.target), monthlyCostPerCreator: form.cost.trim() === "" ? null : Number(form.cost), currency: form.currency.toUpperCase() }),
+      body: JSON.stringify({ payrollSheetUrl: form.url, payrollClient: form.client, countMode: form.countMode, videosPerDay: Number(form.perDay), showPaceToCreators: form.showPace, showRankToCreators: form.showRank, rampEnabled: form.rampOn, rampDays: Number(form.rampDays), rampHitViews: Number(form.rampViews), rampMinVideos: Number(form.rampMin), bonusEnabled: form.bonusEnabled, bonusThreshold: Number(form.threshold), bonusAmount: Number(form.amount), targetCreators: form.target.trim() === "" ? null : Number(form.target), monthlyCostPerCreator: form.cost.trim() === "" ? null : Number(form.cost), currency: form.currency.toUpperCase() }),
     });
     const json = await res.json().catch(() => null);
     setSaving(false);
@@ -259,6 +261,19 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
               <span>Show a <strong>“top 10% / 25% / half of creators”</strong> badge on creators’ links — only to creators in the top half, ranked by views per day since they started (needs 10+ creators with 7+ days of activity). Nobody sees anyone else’s numbers.</span>
             </label>
           </div>
+          <div>
+            <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
+              <input type="checkbox" className="mt-0.5 accent-blue-600" checked={form.rampOn} onChange={(e) => setForm({ ...form, rampOn: e.target.checked })} />
+              <span>Track <strong>new creators’ ramp-up</strong>: flag anyone who hasn’t landed one video on any platform with the views below within the window from their first post. Flags only — nobody is removed automatically.</span>
+            </label>
+            {form.rampOn && (
+              <div className="grid grid-cols-3 gap-3 mt-3 max-w-2xl">
+                <div><label className="label">Window (days from first post)</label><input className="input" value={form.rampDays} onChange={(e) => setForm({ ...form, rampDays: e.target.value })} /></div>
+                <div><label className="label">Target views for one video</label><input className="input" value={form.rampViews} onChange={(e) => setForm({ ...form, rampViews: e.target.value })} /></div>
+                <div><label className="label">Min. videos before judging typical views</label><input className="input" value={form.rampMin} onChange={(e) => setForm({ ...form, rampMin: e.target.value })} /></div>
+              </div>
+            )}
+          </div>
           <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" className="mt-0.5 accent-blue-600" checked={form.bonusEnabled} onChange={(e) => setForm({ ...form, bonusEnabled: e.target.checked })} />
             <span>This programme pays <strong>view bonuses</strong>. Untick if it doesn’t — bonus detection, review and bonus figures are switched off.</span>
@@ -303,6 +318,8 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
           targetCreators: data.targetCreators ?? creators.length });
         return <ArtieGoalTracker goal={goal} onRoster={creators.length} postingNow={creators.filter((c) => c.counted > 0).length} currency={settings.currency} isCurrent={data.cycle.isCurrent} costPerCreator={data.monthlyCostPerCreator ?? null} bonusEnabled={data.bonusEnabled !== false} />;
       })()}
+
+      {data.ramp && <ArtieRampCard ramp={data.ramp} programme={programme} />}
 
       {creators.length > 0 && (
         <div className={cn("grid grid-cols-2 gap-3 mb-4", bonusOn ? "lg:grid-cols-5" : "lg:grid-cols-3")}>

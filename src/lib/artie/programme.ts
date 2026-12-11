@@ -21,7 +21,7 @@ export interface ProgrammeConfig {
   apiKeyEnvs: string[];
   /** Defaults a brand-new settings row is created with. */
   defaults: {
-    bonusEnabled: boolean; bonusThreshold: number; bonusAmount: number; videosPerDay: number;
+    rampEnabled: boolean; bonusEnabled: boolean; bonusThreshold: number; bonusAmount: number; videosPerDay: number;
     monthlyCostPerCreator: number | null; targetCreators: number | null; currency: string;
   };
 }
@@ -30,7 +30,7 @@ export const PROGRAMMES: Record<Programme, ProgrammeConfig> = {
   artie: {
     label: "Artie", settingsId: "singleton", payrollClientDefault: "Artie", apiKeyEnvs: ["VIRALDECK_ARTIE_API_KEY"],
     // Art Master calculator, 50-creator row: €600 per creator incl. bonuses = €30,000, converted to dollars.
-    defaults: { bonusEnabled: true, bonusThreshold: 100000, bonusAmount: 50, videosPerDay: 2, monthlyCostPerCreator: usd(600), targetCreators: 50, currency: "USD" }, // €600 → $659.34; 50 creators → $32,967
+    defaults: { rampEnabled: true, bonusEnabled: true, bonusThreshold: 100000, bonusAmount: 50, videosPerDay: 2, monthlyCostPerCreator: usd(600), targetCreators: 50, currency: "USD" }, // €600 → $659.34; 50 creators → $32,967
   },
   pazi: {
     label: "Pazi", settingsId: "pazi", payrollClientDefault: "Pazi",
@@ -39,7 +39,7 @@ export const PROGRAMMES: Record<Programme, ProgrammeConfig> = {
     apiKeyEnvs: ["VIRALDECK_PAZI_API_KEY", "VIRALDECK_API_KEY"],
     // Pazi pricing sheet: creators budget is fixed at $700 per creator per month (40 creators = $28,000), in dollars.
     // $50 bonus at 50K views; 1 video a day per creator.
-    defaults: { bonusEnabled: true, bonusThreshold: 50000, bonusAmount: 50, videosPerDay: 1, monthlyCostPerCreator: 700, targetCreators: 40, currency: "USD" },
+    defaults: { rampEnabled: false, bonusEnabled: true, bonusThreshold: 50000, bonusAmount: 50, videosPerDay: 1, monthlyCostPerCreator: 700, targetCreators: 40, currency: "USD" },
   },
 };
 

@@ -42,6 +42,17 @@ export async function handleSettingsPut(programme: Programme, req: NextRequest) 
     if (typeof body.bonusEnabled !== "boolean") return NextResponse.json({ error: "bonusEnabled must be true or false" }, { status: 400 });
     data.bonusEnabled = body.bonusEnabled;
   }
+  if ("rampEnabled" in body) {
+    if (body.rampEnabled !== null && typeof body.rampEnabled !== "boolean") return NextResponse.json({ error: "rampEnabled must be true, false or null" }, { status: 400 });
+    data.rampEnabled = body.rampEnabled;
+  }
+  for (const [k, lo, hi, label] of [["rampDays", 7, 90, "Ramp-up window (days)"], ["rampHitViews", 100, 10_000_000, "Ramp-up target views"], ["rampMinVideos", 1, 50, "Ramp-up minimum videos"]] as const) {
+    if (k in body) {
+      const n = Math.round(Number(body[k]));
+      if (!Number.isFinite(n) || n < lo || n > hi) return NextResponse.json({ error: `${label} must be between ${lo} and ${hi}` }, { status: 400 });
+      data[k] = n;
+    }
+  }
   if ("targetCreators" in body) {
     const n = body.targetCreators === null || body.targetCreators === "" ? null : Math.round(Number(body.targetCreators));
     if (n !== null && (!Number.isFinite(n) || n < 1 || n > 1000)) return NextResponse.json({ error: "Target creators must be between 1 and 1000" }, { status: 400 });

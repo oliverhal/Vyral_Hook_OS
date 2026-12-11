@@ -13,6 +13,8 @@ export interface RampSettings {
   days: number; // length of the window from their first post (default 21)
   hitViews: number; // one video this big on any platform = a viral 'hit' (default 10,000)
   floorViews: number; // best video under this when the window ends = review (default 3,000)
+  warnDays?: number; // established creators: warn after this long with nothing above the floor (default = days)
+  letGoDays?: number; // …let go after this long (default = days + 14)
   minVideos: number; // mature videos needed before the "behind" comparison means anything (default 5)
 }
 
@@ -150,7 +152,8 @@ export function rampFor(o: Parameters<typeof rampCore>[0]): RampResult {
  */
 export function rollingFor(o: { firstPostAt: Date | null; joinedAt: Date | null; posts: RampPost[]; now: Date; settings: RampSettings; benchmark: Benchmark }): RampResult {
   const { now, settings: s } = o;
-  const warnDays = s.days, letGoDays = s.days + 14;
+  const warnDays = s.warnDays ?? s.days;
+  const letGoDays = Math.max(warnDays, s.letGoDays ?? s.days + 14);
   const within = (d: number) => o.posts.filter((p) => now.getTime() - p.publishedAt.getTime() <= d * DAY && p.publishedAt.getTime() <= now.getTime());
   const w21 = within(warnDays), w35 = within(letGoDays);
   const top = (xs: RampPost[]) => xs.reduce<RampResult["best"]>((b, p) => (!b || p.views > b.views ? { views: p.views, platform: p.platform } : b), null);

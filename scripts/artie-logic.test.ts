@@ -456,7 +456,16 @@ ok(isHandled({ decision: "let_go", snoozeUntil: null }, RNOW) && isHandled({ dec
 ok(isHandled({ decision: "keep", snoozeUntil: inDays(10) }, RNOW), "keep hides the flag while the 3-week snooze runs");
 ok(!isHandled({ decision: "keep", snoozeUntil: inDays(-1) }, RNOW) && !isHandled({ decision: "keep", snoozeUntil: null }, RNOW), "once the snooze ends, they're flagged again if they still deserve it");
 
-ok(PROGRAMMES.artie.defaults.rampFloorViews === 3000 && PROGRAMMES.artie.defaults.rampHitViews === 10000 && PROGRAMMES.pazi.defaults.rampEnabled && PROGRAMMES.pazi.defaults.rampFloorViews === 2000 && PROGRAMMES.pazi.defaults.rampHitViews === 50000, "performance-check numbers are per programme: Artie 3K/10K, Pazi 2K/50K (Pazi's own data)");
+ok(PROGRAMMES.artie.defaults.rampFloorViews === 3000 && PROGRAMMES.artie.defaults.rampHitViews === 10000 && PROGRAMMES.pazi.defaults.rampEnabled && PROGRAMMES.pazi.defaults.rampFloorViews === 5000 && PROGRAMMES.pazi.defaults.rampHitViews === 50000 && PROGRAMMES.pazi.defaults.rampWarnDays === 14 && PROGRAMMES.pazi.defaults.rampLetGoDays === 21, "performance-check numbers are per programme: Artie 3K/10K (warn 21, let go 35), Pazi 5K/50K (warn 14, let go 21)");
+
+// stricter campaign: warn at 14 days, let go at 21, floor 5K
+const STRICT: RampSettings = { days: 21, hitViews: 50000, floorViews: 5000, minVideos: 5, warnDays: 14, letGoDays: 21 };
+const RS2 = (first: number | null, posts: ReturnType<typeof rp>[]) => rollingFor({ firstPostAt: first == null ? null : ago(first), joinedAt: first == null ? null : ago(first), posts, now: RNOW, settings: STRICT, benchmark: bench });
+ok(RS2(200, [rp("tiktok", 6000, 5)]).verdict === "keep", "strict: a 6K video in the window is a keep");
+ok(RS2(200, [rp("tiktok", 6000, 17), rp("tiktok", 800, 3)]).verdict === "warn", "strict: last 5K+ video was 17 days ago — past the 14-day warning, not yet 21");
+ok(RS2(200, [rp("tiktok", 6000, 24), rp("tiktok", 800, 3)]).verdict === "let_go", "strict: nothing above 5K for 21+ days: let go (no extra 14 days)");
+ok(RS2(200, [rp("tiktok", 4900, 2)]).verdict === "let_go", "strict: 4,900 is under the 5K floor — and it is not enough");
+ok(rollingFor({ firstPostAt: ago(200), joinedAt: ago(200), posts: [rp("tiktok", 800, 3)], now: RNOW, settings: RS, benchmark: bench }).verdict === "let_go", "default settings are unchanged: warn at 21, let go at 35");
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

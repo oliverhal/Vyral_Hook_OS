@@ -46,8 +46,9 @@ export async function handleSettingsPut(programme: Programme, req: NextRequest) 
     if (body.rampEnabled !== null && typeof body.rampEnabled !== "boolean") return NextResponse.json({ error: "rampEnabled must be true, false or null" }, { status: 400 });
     data.rampEnabled = body.rampEnabled;
   }
-  for (const [k, lo, hi, label] of [["rampDays", 7, 90, "Ramp-up window (days)"], ["rampHitViews", 100, 10_000_000, "Ramp-up target views"], ["rampFloorViews", 0, 10_000_000, "Ramp-up floor views"], ["rampMinVideos", 1, 50, "Ramp-up minimum videos"]] as const) {
+  for (const [k, lo, hi, label] of [["rampDays", 7, 90, "Ramp-up window (days)"], ["rampHitViews", 100, 10_000_000, "Ramp-up target views"], ["rampFloorViews", 0, 10_000_000, "Ramp-up floor views"], ["rampMinVideos", 1, 50, "Ramp-up minimum videos"], ["rampWarnDays", 7, 90, "Warn after (days)"], ["rampLetGoDays", 7, 120, "Let go after (days)"]] as const) {
     if (k in body) {
+      if ((k === "rampWarnDays" || k === "rampLetGoDays") && body[k] === null) { data[k] = null; continue; }
       const n = Math.round(Number(body[k]));
       if (!Number.isFinite(n) || n < lo || n > hi) return NextResponse.json({ error: `${label} must be between ${lo} and ${hi}` }, { status: 400 });
       data[k] = n;

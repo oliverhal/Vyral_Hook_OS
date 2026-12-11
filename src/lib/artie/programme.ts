@@ -21,7 +21,7 @@ export interface ProgrammeConfig {
   apiKeyEnvs: string[];
   /** Defaults a brand-new settings row is created with. */
   defaults: {
-    rampEnabled: boolean; rampFloorViews: number; rampHitViews: number; bonusEnabled: boolean; bonusThreshold: number; bonusAmount: number; videosPerDay: number;
+    rampEnabled: boolean; rampFloorViews: number; rampHitViews: number; rampWarnDays: number | null; rampLetGoDays: number | null; bonusEnabled: boolean; bonusThreshold: number; bonusAmount: number; videosPerDay: number;
     monthlyCostPerCreator: number | null; targetCreators: number | null; currency: string;
   };
 }
@@ -31,7 +31,7 @@ export const PROGRAMMES: Record<Programme, ProgrammeConfig> = {
     label: "Artie", settingsId: "singleton", payrollClientDefault: "Artie", apiKeyEnvs: ["VIRALDECK_ARTIE_API_KEY"],
     // Art Master calculator, 50-creator row: €600 per creator incl. bonuses = €30,000, converted to dollars.
     // Performance check calibrated to Artie's data: median video ~1.4K; floor 3K ≈ 2× that, 10K = viral.
-    defaults: { rampEnabled: true, rampFloorViews: 3000, rampHitViews: 10000, bonusEnabled: true, bonusThreshold: 100000, bonusAmount: 50, videosPerDay: 2, monthlyCostPerCreator: usd(600), targetCreators: 50, currency: "USD" }, // €600 → $659.34; 50 creators → $32,967
+    defaults: { rampEnabled: true, rampFloorViews: 3000, rampHitViews: 10000, rampWarnDays: null, rampLetGoDays: null, bonusEnabled: true, bonusThreshold: 100000, bonusAmount: 50, videosPerDay: 2, monthlyCostPerCreator: usd(600), targetCreators: 50, currency: "USD" }, // €600 → $659.34; 50 creators → $32,967
   },
   pazi: {
     label: "Pazi", settingsId: "pazi", payrollClientDefault: "Pazi",
@@ -40,9 +40,10 @@ export const PROGRAMMES: Record<Programme, ProgrammeConfig> = {
     apiKeyEnvs: ["VIRALDECK_PAZI_API_KEY", "VIRALDECK_API_KEY"],
     // Pazi pricing sheet: creators budget is fixed at $700 per creator per month (40 creators = $28,000), in dollars.
     // $50 bonus at 50K views; 1 video a day per creator.
-    // Performance check calibrated to Pazi's own data (Dec 2026): median video only ~320 views, but the typical creator's best
-    // 3-week video is ~22K and creators split into 'never pops' (~1.5-2K) and 'pops big', so floor 2K, viral 50K (= the bonus bar).
-    defaults: { rampEnabled: true, rampFloorViews: 2000, rampHitViews: 50000, bonusEnabled: true, bonusThreshold: 50000, bonusAmount: 50, videosPerDay: 1, monthlyCostPerCreator: 700, targetCreators: 40, currency: "USD" },
+    // Performance check for Pazi (Dec 2026): median video only ~320 views, but the typical creator's best 3-week video is ~22K
+    // and creators split into 'never pops' (~1.5-2K) and 'pops big'. The owner wants it strict: 5K within 3 weeks or they go
+    // (warn at 2 weeks), viral = 50K (the bonus bar).
+    defaults: { rampEnabled: true, rampFloorViews: 5000, rampHitViews: 50000, rampWarnDays: 14, rampLetGoDays: 21, bonusEnabled: true, bonusThreshold: 50000, bonusAmount: 50, videosPerDay: 1, monthlyCostPerCreator: 700, targetCreators: 40, currency: "USD" },
   },
 };
 

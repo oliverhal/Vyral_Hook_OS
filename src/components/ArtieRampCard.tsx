@@ -16,7 +16,7 @@ export interface RampRow {
   medianViews: number | null; vsCampaign: number | null;
 }
 export interface RampData {
-  settings: { days: number; hitViews: number; floorViews: number; minVideos: number };
+  settings: { days: number; hitViews: number; floorViews: number; minVideos: number; warnDays?: number; letGoDays?: number };
   benchmark: { medianViews: number; meanViews: number; videos: number; creators: number };
   counts: Record<string, number>;
   creators: RampRow[];
@@ -49,7 +49,7 @@ export default function ArtieRampCard({ ramp, programme, onDecide }: { ramp: Ram
         <div className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center flex-shrink-0"><Rocket className="w-5 h-5" /></div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-slate-900 leading-tight">Creator performance — keep, warn or let go</p>
-          <p className="text-xs text-slate-500">A video above {views(s.floorViews)} views on TikTok, Instagram or Facebook: new creators get {s.days} days from their first post; everyone else is checked on a rolling {s.days} days</p>
+          <p className="text-xs text-slate-500">A video above {views(s.floorViews)} views on TikTok, Instagram or Facebook: new creators get {s.days} days from their first post; everyone else is checked on a rolling basis (warn after {s.warnDays ?? s.days} days without one, let go after {s.letGoDays ?? s.days + 14})</p>
         </div>
         <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
       </button>
@@ -62,7 +62,7 @@ export default function ArtieRampCard({ ramp, programme, onDecide }: { ramp: Ram
                 <p className="text-2xl font-black leading-none">{c[k] ?? 0}</p>
                 <p className="text-xs font-bold mt-1">{V[k].label}</p>
                 <p className="text-[11px] opacity-80 leading-snug mt-0.5">
-                  {k === "let_go" ? `nothing above ${views(s.floorViews)} for too long (new: ${s.days} days, others: ${s.days + 14})` : k === "warn" ? `nothing above ${views(s.floorViews)} for ${s.days} days (new: past halfway)` : k === "wait" ? "new creator, still early — no action" : `recent video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
+                  {k === "let_go" ? `nothing above ${views(s.floorViews)} for too long (new: ${s.days} days, others: ${s.letGoDays ?? s.days + 14})` : k === "warn" ? `nothing above ${views(s.floorViews)} for ${s.warnDays ?? s.days} days (new: past halfway)` : k === "wait" ? "new creator, still early — no action" : `recent video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
                 </p>
               </div>
             ))}

@@ -76,7 +76,10 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
   let ramp: unknown = null;
   if (rampOn) {
     const DAY = 24 * 3600 * 1000;
-    const rs = { days: settings.rampDays, hitViews: settings.rampHitViews, floorViews: settings.rampFloorViews, minVideos: settings.rampMinVideos };
+    const rs = {
+      days: settings.rampDays, hitViews: settings.rampHitViews, floorViews: settings.rampFloorViews, minVideos: settings.rampMinVideos,
+      warnDays: settings.rampWarnDays ?? settings.rampDays, letGoDays: Math.max(settings.rampWarnDays ?? settings.rampDays, settings.rampLetGoDays ?? settings.rampDays + 14),
+    };
     const recent = await prisma.artiePost.findMany({
       where: { creatorId: { in: ids }, publishedAt: { gte: new Date(now.getTime() - 90 * DAY) } },
       select: { creatorId: true, platform: true, views: true, publishedAt: true },
@@ -125,7 +128,7 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
       prevKey: shiftCycle(cycle, -1).key, nextKey: shiftCycle(cycle, 1).key, isCurrent: cycle.key === cycleFor(now).key },
     creators: rows,
     settings: {
-      payrollSheetUrl: settings.payrollSheetUrl, payrollClient: settings.payrollClient, countMode: settings.countMode, videosPerDay: settings.videosPerDay, showPaceToCreators: settings.showPaceToCreators, showRankToCreators: settings.showRankToCreators, rampEnabled: rampOn, rampDays: settings.rampDays, rampHitViews: settings.rampHitViews, rampFloorViews: settings.rampFloorViews, rampMinVideos: settings.rampMinVideos, bonusEnabled: settings.bonusEnabled, bonusThreshold: settings.bonusThreshold, bonusAmount: settings.bonusAmount,
+      payrollSheetUrl: settings.payrollSheetUrl, payrollClient: settings.payrollClient, countMode: settings.countMode, videosPerDay: settings.videosPerDay, showPaceToCreators: settings.showPaceToCreators, showRankToCreators: settings.showRankToCreators, rampEnabled: rampOn, rampDays: settings.rampDays, rampHitViews: settings.rampHitViews, rampFloorViews: settings.rampFloorViews, rampWarnDays: settings.rampWarnDays, rampLetGoDays: settings.rampLetGoDays, rampMinVideos: settings.rampMinVideos, bonusEnabled: settings.bonusEnabled, bonusThreshold: settings.bonusThreshold, bonusAmount: settings.bonusAmount,
       currency: settings.currency, lastRosterSyncAt: settings.lastRosterSyncAt, lastVideoSyncAt: settings.lastVideoSyncAt,
       lastSyncError: settings.lastSyncError,
       unmappedRows: parseJson(settings.unmappedRows, []), unmatchedAccounts: parseJson(settings.unmatchedAccounts, []),

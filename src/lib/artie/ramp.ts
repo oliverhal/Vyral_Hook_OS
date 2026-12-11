@@ -13,6 +13,7 @@ export interface RampSettings {
   days: number; // length of the window from their first post (default 21)
   hitViews: number; // one video this big on any platform = a viral 'hit' (default 10,000)
   floorViews: number; // best video under this when the window ends = review (default 3,000)
+  avgFloorViews?: number | null; // consistency: above the floor but averaging less than this per video = warn (not let go). null/undefined = off
   warnDays?: number; // established creators: warn after this long with nothing above the floor (default = days)
   letGoDays?: number; // …let go after this long (default = days + 14)
   minVideos: number; // mature videos needed before the "behind" comparison means anything (default 5)
@@ -40,6 +41,7 @@ export interface RampResult {
   best: { views: number; platform: string } | null;
   perPlatformBest: Record<string, number>;
   medianViews: number | null; // of videos old enough to have settled
+  settledVideos: number; // videos in the window old enough to have settled
   avgViews: number | null; // mean views per video over the same settled videos (what 'a typical post gets', virals included)
   vsCampaign: number | null; // their median ÷ campaign median
   note: string;
@@ -74,7 +76,7 @@ function rampCore(o: {
   firstPostAt: Date | null; joinedAt: Date | null; posts: RampPost[]; now: Date; settings: RampSettings; benchmark: Benchmark;
 }): Omit<RampResult, "verdict" | "action" | "daysSinceJoin"> {
   const { firstPostAt, joinedAt, now, settings: s, benchmark } = o;
-  const empty = { videos: 0, best: null, perPlatformBest: {}, medianViews: null, avgViews: null, vsCampaign: null };
+  const empty = { videos: 0, settledVideos: 0, best: null, perPlatformBest: {}, medianViews: null, avgViews: null, vsCampaign: null };
 
   // Haven't posted at all: only a concern once they've been on the roster for a week.
   if (!firstPostAt) {
@@ -98,7 +100,7 @@ function rampCore(o: {
   const med = settled.length ? Math.round(median(settled)) : null;
   const vs = med != null && benchmark.medianViews > 0 ? Math.round((med / benchmark.medianViews) * 100) / 100 : null;
   const avg = settled.length ? Math.round(settled.reduce((a, b) => a + b, 0) / settled.length) : null;
-  const base = { day, daysLeft, videos: inWindow.length, best, perPlatformBest, medianViews: med, avgViews: avg, vsCampaign: vs };
+  const base = { day, daysLeft, videos: inWindow.length, settledVideos: settled.length, best, perPlatformBest, medianViews: med, avgViews: avg, vsCampaign: vs };
 
   if (best && best.views >= s.hitViews) {
     return { status: "hit", ...base, note: `Hit the target: ${fmt(best.views)} on ${best.platform}` };
@@ -127,6 +129,15 @@ function rampCore(o: {
  *   warn    – past the halfway point with nothing above the floor yet (or hasn't started posting): send a warning
  *   let_go  – the window is over with nothing above the floor (or joined a full window ago and never posted)
  */
+/**
+ * Consistency tier: one decent video isn't the same as consistently decent posts. A creator who is above the floor but
+ * whose typical post is far below a "good" average gets a WARNING (never a let-go). Real viral hits are exempt.
+ */
+function consistency(r: RampResult, s: RampSettings): RampResult {
+  if (!s.avgFloorViews || r.status !== "solid" || r.avgViews == null || r.settledVideos < s.minVideos || r.avgViews >= s.avgFloorViews) return r;
+  return { ...r, verdict: "warn", action: `Warn — one decent video (${r.best ? `${fmt(r.best.views)} on ${r.best.platform}` : "—"}) but typical posts only average ${fmt(r.avgViews)}; aim for ${fmt(s.avgFloorViews)}+ per post` };
+}
+
 export function rampFor(o: Parameters<typeof rampCore>[0]): RampResult {
   const r = rampCore(o);
   const s = o.settings;
@@ -143,7 +154,7 @@ export function rampFor(o: Parameters<typeof rampCore>[0]): RampResult {
   } else if (r.day >= Math.ceil(s.days / 2)) {
     verdict = "warn"; action = `Warn — day ${r.day} of ${s.days}, best video only ${best}. Needs a video above ${fmt(s.floorViews)} in ${r.daysLeft} days`;
   } else { verdict = "wait"; action = `Wait — day ${r.day} of ${s.days}, no action yet (needs a video above ${fmt(s.floorViews)} by day ${s.days})`; }
-  return { ...r, verdict, action, daysSinceJoin: sinceJoin };
+  return consistency({ ...r, verdict, action, daysSinceJoin: sinceJoin }, s);
 }
 
 /**
@@ -168,11 +179,11 @@ export function rollingFor(o: { firstPostAt: Date | null; joinedAt: Date | null;
   const history = o.firstPostAt ? Math.floor((now.getTime() - o.firstPostAt.getTime()) / DAY) : 0;
   const sinceJoin = o.joinedAt ? Math.floor((now.getTime() - o.joinedAt.getTime()) / DAY) : null;
   const avg = settled.length ? Math.round(settled.reduce((a, b) => a + b, 0) / settled.length) : null;
-  const base = { day: history, daysLeft: 0, videos: w21.length, best: best21, perPlatformBest, medianViews: med, avgViews: avg, vsCampaign: vs, daysSinceJoin: sinceJoin };
+  const base = { day: history, daysLeft: 0, videos: w21.length, settledVideos: settled.length, best: best21, perPlatformBest, medianViews: med, avgViews: avg, vsCampaign: vs, daysSinceJoin: sinceJoin };
   const where = (b: RampResult["best"]) => (b ? `${fmt(b.views)} on ${b.platform}` : "nothing posted");
 
   if (best21 && best21.views >= s.hitViews) return { status: "hit", verdict: "keep", action: `Keep — viral in the last ${warnDays} days (${where(best21)})`, ...base, note: "" };
-  if (best21 && best21.views >= s.floorViews) return { status: "solid", verdict: "keep", action: `Keep — best video in the last ${warnDays} days is ${where(best21)} (above the ${fmt(s.floorViews)} floor)`, ...base, note: "" };
+  if (best21 && best21.views >= s.floorViews) return consistency({ status: "solid", verdict: "keep", action: `Keep — best video in the last ${warnDays} days is ${where(best21)} (above the ${fmt(s.floorViews)} floor)`, ...base, note: "" }, s);
 
   // Nothing above the floor in the last 3 weeks. Has it been long enough (and do we have the history) to let go?
   const longEnough = history >= letGoDays || (!o.firstPostAt && sinceJoin != null && sinceJoin >= letGoDays);

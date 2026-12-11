@@ -13,10 +13,10 @@ export interface RampRow {
   day: number; daysLeft: number; videos: number;
   best: { views: number; platform: string } | null;
   perPlatformBest?: Record<string, number>;
-  medianViews: number | null; vsCampaign: number | null;
+  medianViews: number | null; avgViews?: number | null; vsCampaign: number | null;
 }
 export interface RampData {
-  settings: { days: number; hitViews: number; floorViews: number; minVideos: number; warnDays?: number; letGoDays?: number };
+  settings: { days: number; hitViews: number; floorViews: number; minVideos: number; warnDays?: number; letGoDays?: number; avgFloorViews?: number | null };
   benchmark: { medianViews: number; meanViews: number; videos: number; creators: number };
   counts: Record<string, number>;
   creators: RampRow[];
@@ -62,7 +62,7 @@ export default function ArtieRampCard({ ramp, programme, onDecide }: { ramp: Ram
                 <p className="text-2xl font-black leading-none">{c[k] ?? 0}</p>
                 <p className="text-xs font-bold mt-1">{V[k].label}</p>
                 <p className="text-[11px] opacity-80 leading-snug mt-0.5">
-                  {k === "let_go" ? `nothing above ${views(s.floorViews)} for too long (new: ${s.days} days, others: ${s.letGoDays ?? s.days + 14})` : k === "warn" ? `nothing above ${views(s.floorViews)} for ${s.warnDays ?? s.days} days (new: past halfway)` : k === "wait" ? "new creator, still early — no action" : `recent video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
+                  {k === "let_go" ? `nothing above ${views(s.floorViews)} for too long (new: ${s.days} days, others: ${s.letGoDays ?? s.days + 14})` : k === "warn" ? `nothing above ${views(s.floorViews)} for ${s.warnDays ?? s.days} days (new: past halfway)${s.avgFloorViews ? `, or one good video but typical posts under ${views(s.avgFloorViews)}` : ""}` : k === "wait" ? "new creator, still early — no action" : `recent video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
                 </p>
               </div>
             ))}

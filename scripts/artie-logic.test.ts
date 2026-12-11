@@ -467,5 +467,17 @@ ok(RS2(200, [rp("tiktok", 6000, 24), rp("tiktok", 800, 3)]).verdict === "let_go"
 ok(RS2(200, [rp("tiktok", 4900, 2)]).verdict === "let_go", "strict: 4,900 is under the 5K floor — and it is not enough");
 ok(rollingFor({ firstPostAt: ago(200), joinedAt: ago(200), posts: [rp("tiktok", 800, 3)], now: RNOW, settings: RS, benchmark: bench }).verdict === "let_go", "default settings are unchanged: warn at 21, let go at 35");
 
+// consistency tier: above the floor but a low average per post = warn (never let go); viral hits exempt
+const CONS: RampSettings = { days: 21, hitViews: 50000, floorViews: 5000, minVideos: 5, avgFloorViews: 1000 };
+const RC = (first: number, posts: ReturnType<typeof rp>[]) => rollingFor({ firstPostAt: ago(first), joinedAt: ago(first), posts, now: RNOW, settings: CONS, benchmark: bench });
+const oneOff = [rp("tiktok", 6000, 9), ...[8, 7, 6, 5, 4, 10, 11, 12, 13].map((d, i) => rp(i % 2 ? "instagram" : "tiktok", 250 + i * 20, d))]; // one lucky 6K among nine weak posts: average ≈ 800
+ok(RC(200, oneOff).verdict === "warn" && RC(200, oneOff).action.includes("typical posts only average"), "one 6K video but typical posts well under 1K: warn about consistency");
+ok(RC(200, oneOff).verdict !== "let_go", "…and never a let-go on consistency alone");
+const steady = [rp("tiktok", 6000, 9), rp("tiktok", 1500, 8), rp("instagram", 1800, 7), rp("tiktok", 1200, 6), rp("tiktok", 2200, 5), rp("instagram", 1400, 4), rp("tiktok", 1600, 10)];
+ok(RC(200, steady).verdict === "keep", "a 6K video plus a healthy average: keep");
+ok(RC(200, [rp("tiktok", 90000, 9), ...oneOff.slice(1)]).verdict === "keep", "a true viral hit (50K+) is exempt from the consistency warning");
+ok(RC(200, [rp("tiktok", 6000, 9), rp("tiktok", 200, 8)]).verdict === "keep", "too few settled videos (<5): no consistency judgement yet");
+ok(rollingFor({ firstPostAt: ago(200), joinedAt: ago(200), posts: oneOff, now: RNOW, settings: { ...CONS, avgFloorViews: null }, benchmark: bench }).verdict === "keep", "consistency off (null) = old behaviour");
+
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

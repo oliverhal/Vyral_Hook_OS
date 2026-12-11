@@ -42,6 +42,11 @@ export async function handleSettingsPut(programme: Programme, req: NextRequest) 
     if (typeof body.bonusEnabled !== "boolean") return NextResponse.json({ error: "bonusEnabled must be true or false" }, { status: 400 });
     data.bonusEnabled = body.bonusEnabled;
   }
+  if ("rampAvgViews" in body) {
+    const n = body.rampAvgViews === null || body.rampAvgViews === "" ? null : Math.round(Number(body.rampAvgViews));
+    if (n !== null && (!Number.isFinite(n) || n < 100 || n > 1_000_000)) return NextResponse.json({ error: "Average views per post must be between 100 and 1,000,000 (or blank to turn off)" }, { status: 400 });
+    data.rampAvgViews = n;
+  }
   if ("rampEnabled" in body) {
     if (body.rampEnabled !== null && typeof body.rampEnabled !== "boolean") return NextResponse.json({ error: "rampEnabled must be true, false or null" }, { status: 400 });
     data.rampEnabled = body.rampEnabled;

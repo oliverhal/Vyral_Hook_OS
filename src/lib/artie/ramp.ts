@@ -173,7 +173,9 @@ export function rollingFor(o: { firstPostAt: Date | null; joinedAt: Date | null;
   const nothingToDate = !best35 || best35.views < s.floorViews;
   if (nothingToDate && longEnough) {
     return { status: "missed", verdict: "let_go", ...base, note: "",
-      action: `Let go — no video above ${fmt(s.floorViews)} in ${letGoDays} days (best ${where(best35)})${w35.length === 0 ? " — hasn't posted" : ""}` };
+      action: w35.length === 0
+        ? `Let go — hasn't posted anything in ${letGoDays} days`
+        : `Let go — no video above ${fmt(s.floorViews)} in ${letGoDays} days (best ${where(best35)})` };
   }
   return { status: "behind", verdict: "warn", ...base, note: "",
     action: w21.length === 0

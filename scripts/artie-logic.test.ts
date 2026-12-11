@@ -443,7 +443,7 @@ ok(RO(200, [rp("tiktok", 500, 3), rp("instagram", 6000, 10)]).verdict === "keep"
 ok(RO(200, [rp("tiktok", 900000, 120), rp("tiktok", 500, 5), rp("instagram", 700, 8)]).verdict === "let_go", "went viral 4 months ago but nothing above the floor in 35 days: let go — the old hit doesn't protect them");
 ok(RO(200, [rp("tiktok", 5000, 28), rp("tiktok", 600, 4)]).verdict === "warn", "last good video 28 days ago, nothing in the last 21: warn (not yet let go)");
 ok(RO(200, [rp("tiktok", 600, 4), rp("instagram", 800, 12)]).verdict === "let_go", "nothing above the floor in 35+ days with plenty of history: let go");
-ok(RO(200, []).verdict === "let_go" && RO(200, []).action.includes("hasn't posted"), "established, no posts at all in 35 days: let go, and it says they haven't posted");
+ok(RO(200, []).verdict === "let_go" && RO(200, []).action === "Let go — hasn't posted anything in 35 days", "established, no posts at all in 35 days: let go, and it says they haven't posted");
 ok(RO(40, [rp("tiktok", 800, 4)], 40).verdict === "let_go" && RO(36, [rp("tiktok", 800, 4)], 36).verdict === "let_go", "36+ days of history and nothing above the floor: let go");
 ok(RO(200, [rp("tiktok", 5000, 28), rp("tiktok", 600, 4)]).action.includes("let go at 35 days"), "the warning tells them the deadline");
 ok(RO(200, [rp("tiktok", 20000, 6)]).status === "hit" && RO(200, [rp("tiktok", 20000, 6)]).verdict === "keep", "a recent viral video is a keep and flagged as a hit");

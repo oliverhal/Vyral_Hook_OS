@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Rocket, ChevronDown } from "lucide-react";
+import { Rocket, ChevronDown, Check, X, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type Verdict = "keep" | "wait" | "warn" | "let_go";
 export interface RampRow {
   id: string; name: string; avatarUrl: string | null;
-  verdict: Verdict; action: string; status: string;
+  verdict: Verdict; action: string; status: string; group?: "new" | "established";
+  handled?: boolean; review?: { decision: "keep" | "let_go"; by: string | null; at: string | null; snoozeUntil: string | null } | null;
   day: number; daysLeft: number; videos: number;
   best: { views: number; platform: string } | null;
   perPlatformBest?: Record<string, number>;
@@ -31,20 +32,24 @@ const V: Record<Verdict, { label: string; cls: string; tile: string }> = {
 };
 
 // New creators, each with one plain verdict and what to do about it. Flags only — nothing here removes anyone.
-export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; programme: string }) {
+export default function ArtieRampCard({ ramp, programme, onDecide }: { ramp: RampData; programme: string; onDecide: (r: RampRow, decision: "keep" | "let_go" | null) => Promise<void> }) {
   const [open, setOpen] = useState(true);
-  const [filter, setFilter] = useState<"decide" | "all">("decide");
+  const [filter, setFilter] = useState<"decide" | "all" | "handled">("decide");
+  const [busy, setBusy] = useState<string | null>(null);
   const { settings: s, benchmark: b, counts: c } = ramp;
+  const open_ = ramp.creators.filter((r) => !r.handled);
+  const handled = ramp.creators.filter((r) => r.handled);
   const decide = (r: RampRow) => r.verdict === "let_go" || r.verdict === "warn";
-  const rows = filter === "decide" ? ramp.creators.filter(decide) : ramp.creators;
+  const rows = filter === "decide" ? open_.filter(decide) : filter === "handled" ? handled : open_;
+  const act = async (r: RampRow, d: "keep" | "let_go" | null) => { setBusy(r.id); try { await onDecide(r, d); } finally { setBusy(null); } };
 
   return (
     <section className="mb-4 bg-white rounded-2xl border border-slate-200">
       <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center gap-3 p-4 sm:p-5 text-left" aria-expanded={open}>
         <div className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center flex-shrink-0"><Rocket className="w-5 h-5" /></div>
         <div className="flex-1 min-w-0">
-          <p className="font-bold text-slate-900 leading-tight">New creators — keep, warn or let go</p>
-          <p className="text-xs text-slate-500">Each new creator gets {s.days} days from their first post to land a video above {views(s.floorViews)} views (TikTok, Instagram or Facebook)</p>
+          <p className="font-bold text-slate-900 leading-tight">Creator performance — keep, warn or let go</p>
+          <p className="text-xs text-slate-500">A video above {views(s.floorViews)} views on TikTok, Instagram or Facebook: new creators get {s.days} days from their first post; everyone else is checked on a rolling {s.days} days</p>
         </div>
         <ChevronDown className={cn("w-4 h-4 text-slate-400 transition-transform", open && "rotate-180")} />
       </button>
@@ -57,22 +62,22 @@ export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; pro
                 <p className="text-2xl font-black leading-none">{c[k] ?? 0}</p>
                 <p className="text-xs font-bold mt-1">{V[k].label}</p>
                 <p className="text-[11px] opacity-80 leading-snug mt-0.5">
-                  {k === "let_go" ? `${s.days} days up, nothing above ${views(s.floorViews)}` : k === "warn" ? "past halfway, nothing above the floor yet" : k === "wait" ? "still early — no action" : `video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
+                  {k === "let_go" ? `nothing above ${views(s.floorViews)} for too long (new: ${s.days} days, others: ${s.days + 14})` : k === "warn" ? `nothing above ${views(s.floorViews)} for ${s.days} days (new: past halfway)` : k === "wait" ? "new creator, still early — no action" : `recent video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
                 </p>
               </div>
             ))}
           </div>
 
           <div className="flex gap-1.5 mb-3">
-            {(["decide", "all"] as const).map((k) => (
+            {(["decide", "all", "handled"] as const).map((k) => (
               <button key={k} onClick={() => setFilter(k)} className={cn("px-3 py-1.5 rounded-full text-xs font-semibold border", filter === k ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:border-slate-400")}>
-                {k === "decide" ? `Needs a decision (${ramp.creators.filter(decide).length})` : `Everyone (${ramp.creators.length})`}
+                {k === "decide" ? `Needs a decision (${open_.filter(decide).length})` : k === "all" ? `Everyone open (${open_.length})` : `Handled (${handled.length})`}
               </button>
             ))}
           </div>
 
           {rows.length === 0 ? (
-            <p className="text-sm text-slate-400 py-4">{filter === "decide" ? "Nobody needs a decision right now." : "No new creators in their first weeks."}</p>
+            <p className="text-sm text-slate-400 py-4">{filter === "decide" ? "Nobody needs a decision right now." : filter === "handled" ? "Nothing handled yet — use the tick or cross on a creator." : "No creators to show."}</p>
           ) : (
             <ul className="divide-y divide-slate-100">
               {rows.map((r) => (
@@ -80,8 +85,20 @@ export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; pro
                   <span className={cn("badge w-16 justify-center flex-shrink-0 mt-0.5", V[r.verdict].cls)}>{V[r.verdict].label}</span>
                   <div className="min-w-0 flex-1">
                     <Link href={`/${programme}/${r.id}`} className="text-sm font-semibold text-slate-800 hover:text-blue-600">{r.name}</Link>
+                    {r.group === "new" && <span className="badge bg-violet-50 text-violet-700 ml-2 align-middle">new · day {r.day}</span>}
                     <p className="text-xs text-slate-500 leading-snug">{r.action}</p>
                   </div>
+                  {r.handled && r.review ? (
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <span className="text-[11px] text-slate-400 text-right leading-tight">{r.review.decision === "keep" ? "Kept" : "Let go"}{r.review.by ? ` by ${r.review.by.split(" ")[0]}` : ""}<br />{r.review.at ? new Date(r.review.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""}{r.review.decision === "keep" && r.review.snoozeUntil ? ` · back ${new Date(r.review.snoozeUntil).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</span>
+                      <button disabled={busy === r.id} onClick={() => act(r, null)} className="btn-secondary text-xs flex items-center gap-1"><Undo2 className="w-3 h-3" /> Undo</button>
+                    </div>
+                  ) : decide(r) ? (
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <button disabled={busy === r.id} onClick={() => act(r, "keep")} title="Keep them — hides the flag for 3 weeks" className="px-2.5 py-1.5 rounded-lg border border-emerald-200 text-emerald-700 text-xs font-semibold hover:bg-emerald-50 flex items-center gap-1 disabled:opacity-50"><Check className="w-3.5 h-3.5" /> Keep</button>
+                      <button disabled={busy === r.id} onClick={() => act(r, "let_go")} title="Mark as let go — then set them to Offboarded on the payroll sheet" className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 flex items-center gap-1 disabled:opacity-50"><X className="w-3.5 h-3.5" /> Let go</button>
+                    </div>
+                  ) : null}
                   <div className="text-right text-xs text-slate-400 flex-shrink-0 hidden sm:block">
                     <p>{r.day > 0 ? `Day ${r.day}` : "not started"} · {r.videos} video{r.videos === 1 ? "" : "s"}</p>
                     {r.perPlatformBest && Object.keys(r.perPlatformBest).length > 0 && (
@@ -93,7 +110,7 @@ export default function ArtieRampCard({ ramp, programme }: { ramp: RampData; pro
             </ul>
           )}
           <p className="text-[11px] text-slate-400 mt-3">
-            The best video across TikTok, Instagram and Facebook counts, so a weak platform isn’t held against someone whose other one is working (each row shows the best video per platform). For context, the campaign’s typical video gets {views(b.medianViews)} views (average {views(b.meanViews)}). This is a recommendation only — nobody is removed automatically; to let someone go, mark them Offboarded on the payroll sheet.
+            The best video across TikTok, Instagram and Facebook counts, so a weak platform isn’t held against someone whose other one is working (each row shows the best video per platform). For context, the campaign’s typical video gets {views(b.medianViews)} views (average {views(b.meanViews)}). Nothing happens automatically. ✓ Keep hides the flag for 3 weeks; ✗ Let go moves them to Handled — then mark them Offboarded on the payroll sheet to actually remove them.
           </p>
         </div>
       )}

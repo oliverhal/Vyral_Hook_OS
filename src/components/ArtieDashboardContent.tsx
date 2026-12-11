@@ -264,7 +264,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
           <div>
             <label className="flex items-start gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" className="mt-0.5 accent-blue-600" checked={form.rampOn} onChange={(e) => setForm({ ...form, rampOn: e.target.checked })} />
-              <span>Track <strong>new creators’ ramp-up</strong>: flag anyone whose best video on any platform hasn’t reached the floor within the window from their first post (and mark viral hits). Flags only — nobody is removed automatically.</span>
+              <span>Track <strong>creator performance</strong>: new creators get the window below from their first post to land a video above the floor; everyone else is checked on a rolling window (an old viral video doesn’t protect anyone). Best video on TikTok, Instagram or Facebook counts. Flags only — nobody is removed automatically.</span>
             </label>
             {form.rampOn && (
               <div className="grid grid-cols-3 gap-3 mt-3 max-w-3xl">
@@ -319,7 +319,14 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
         return <ArtieGoalTracker goal={goal} onRoster={creators.length} postingNow={creators.filter((c) => c.counted > 0).length} currency={settings.currency} isCurrent={data.cycle.isCurrent} costPerCreator={data.monthlyCostPerCreator ?? null} bonusEnabled={data.bonusEnabled !== false} />;
       })()}
 
-      {data.ramp && <ArtieRampCard ramp={data.ramp} programme={programme} />}
+      {data.ramp && <ArtieRampCard ramp={data.ramp} programme={programme} onDecide={async (r, decision) => {
+        if (decision === "let_go" && !confirm(`Mark ${r.name} as let go?\n\nThis moves them out of the list. To actually remove them, also set their Status to Offboarded on the payroll sheet.`)) return;
+        const res = await fetch(`${api}/creators/${r.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviewDecision: decision }) });
+        const json = await res.json().catch(() => null);
+        if (!res.ok) return notify(json?.error ?? "Couldn't save that", false);
+        notify(decision === "keep" ? `${r.name} kept — flag hidden for 3 weeks` : decision === "let_go" ? `${r.name} marked as let go — now set them to Offboarded on the sheet` : `Undone for ${r.name}`);
+        await load(cycleKey);
+      }} />}
 
       {creators.length > 0 && (
         <div className={cn("grid grid-cols-2 gap-3 mb-4", bonusOn ? "lg:grid-cols-5" : "lg:grid-cols-3")}>

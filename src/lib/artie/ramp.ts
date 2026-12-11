@@ -142,6 +142,55 @@ export function rampFor(o: Parameters<typeof rampCore>[0]): RampResult {
   return { ...r, verdict, action, daysSinceJoin: sinceJoin };
 }
 
+/**
+ * The ongoing check for everyone who is past their first weeks. Rolling, so an old viral video doesn't protect anyone:
+ *   keep    – a video above the floor (any platform) in the last `days` days
+ *   warn    – nothing above the floor for `days` days (the first alarm)
+ *   let_go  – nothing above the floor for `days + 14` days (two more weeks after the alarm, and they have the history to judge)
+ */
+export function rollingFor(o: { firstPostAt: Date | null; joinedAt: Date | null; posts: RampPost[]; now: Date; settings: RampSettings; benchmark: Benchmark }): RampResult {
+  const { now, settings: s } = o;
+  const warnDays = s.days, letGoDays = s.days + 14;
+  const within = (d: number) => o.posts.filter((p) => now.getTime() - p.publishedAt.getTime() <= d * DAY && p.publishedAt.getTime() <= now.getTime());
+  const w21 = within(warnDays), w35 = within(letGoDays);
+  const top = (xs: RampPost[]) => xs.reduce<RampResult["best"]>((b, p) => (!b || p.views > b.views ? { views: p.views, platform: p.platform } : b), null);
+  const best21 = top(w21), best35 = top(w35);
+  const perPlatformBest: Record<string, number> = {};
+  for (const p of w21) perPlatformBest[p.platform] = Math.max(perPlatformBest[p.platform] ?? 0, p.views);
+  const settled = w21.filter((p) => now.getTime() - p.publishedAt.getTime() >= MATURE_AFTER_DAYS * DAY).map((p) => p.views);
+  const med = settled.length ? Math.round(median(settled)) : null;
+  const vs = med != null && o.benchmark.medianViews > 0 ? Math.round((med / o.benchmark.medianViews) * 100) / 100 : null;
+  const history = o.firstPostAt ? Math.floor((now.getTime() - o.firstPostAt.getTime()) / DAY) : 0;
+  const sinceJoin = o.joinedAt ? Math.floor((now.getTime() - o.joinedAt.getTime()) / DAY) : null;
+  const base = { day: history, daysLeft: 0, videos: w21.length, best: best21, perPlatformBest, medianViews: med, vsCampaign: vs, daysSinceJoin: sinceJoin };
+  const where = (b: RampResult["best"]) => (b ? `${fmt(b.views)} on ${b.platform}` : "nothing posted");
+
+  if (best21 && best21.views >= s.hitViews) return { status: "hit", verdict: "keep", action: `Keep — viral in the last ${warnDays} days (${where(best21)})`, ...base, note: "" };
+  if (best21 && best21.views >= s.floorViews) return { status: "solid", verdict: "keep", action: `Keep — best video in the last ${warnDays} days is ${where(best21)} (above the ${fmt(s.floorViews)} floor)`, ...base, note: "" };
+
+  // Nothing above the floor in the last 3 weeks. Has it been long enough (and do we have the history) to let go?
+  const longEnough = history >= letGoDays || (!o.firstPostAt && sinceJoin != null && sinceJoin >= letGoDays);
+  const nothingToDate = !best35 || best35.views < s.floorViews;
+  if (nothingToDate && longEnough) {
+    return { status: "missed", verdict: "let_go", ...base, note: "",
+      action: `Let go — no video above ${fmt(s.floorViews)} in ${letGoDays} days (best ${where(best35)})${w35.length === 0 ? " — hasn't posted" : ""}` };
+  }
+  return { status: "behind", verdict: "warn", ...base, note: "",
+    action: w21.length === 0
+      ? `Warn — no videos at all in the last ${warnDays} days`
+      : `Warn — nothing above ${fmt(s.floorViews)} in the last ${warnDays} days (best ${where(best21)}). Needs one soon or they'll be let go at ${letGoDays} days` };
+}
+
+/**
+ * Has a reviewer already dealt with this creator? 'let_go' stays handled until undone (the real removal happens on the
+ * payroll sheet); 'keep' is a snooze — they come back if they're still flagged once it runs out.
+ */
+export function isHandled(r: { decision: string | null; snoozeUntil: Date | null } | null, now: Date): boolean {
+  if (!r || !r.decision) return false;
+  if (r.decision === "let_go") return true;
+  return r.decision === "keep" && !!r.snoozeUntil && r.snoozeUntil.getTime() > now.getTime();
+}
+
 /** Most urgent first. */
 export const VERDICT_ORDER: Record<RampVerdict, number> = { let_go: 0, warn: 1, wait: 2, keep: 3 };
 

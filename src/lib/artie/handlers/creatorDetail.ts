@@ -70,7 +70,7 @@ export async function handleDetailPatch(programme: Programme, req: NextRequest, 
   const target = await prisma.artieCreator.findUnique({ where: { id: params.id }, select: { programme: true } });
   if (!target || programmeOf(target.programme) !== programme) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const body = await req.json().catch(() => ({}));
-  const data: { facebookLinked?: boolean | null; accessToken?: string } = {};
+  const data: { facebookLinked?: boolean | null; accessToken?: string; reviewDecision?: string | null; reviewDecidedAt?: Date | null; reviewDecidedBy?: string | null; reviewSnoozeUntil?: Date | null } = {};
 
   if ("facebookLinked" in body) {
     if (body.facebookLinked !== null && typeof body.facebookLinked !== "boolean") {
@@ -79,6 +79,17 @@ export async function handleDetailPatch(programme: Programme, req: NextRequest, 
     data.facebookLinked = body.facebookLinked;
   }
   if (body.regenerateToken === true) data.accessToken = newAccessToken();
+  // The performance card's Keep / Let go tick. 'keep' snoozes the flag for three weeks; 'let_go' marks them handled
+  // (the removal itself is still done by marking them Offboarded on the payroll sheet). null undoes it.
+  if ("reviewDecision" in body) {
+    const v = body.reviewDecision;
+    if (v !== null && v !== "keep" && v !== "let_go") return NextResponse.json({ error: "reviewDecision must be keep, let_go or null" }, { status: 400 });
+    const now = new Date();
+    data.reviewDecision = v;
+    data.reviewDecidedAt = v ? now : null;
+    data.reviewDecidedBy = v ? auth.name : null;
+    data.reviewSnoozeUntil = v === "keep" ? new Date(now.getTime() + 21 * 24 * 3600 * 1000) : null;
+  }
   if (Object.keys(data).length === 0) return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
 
   const updated = await prisma.artieCreator.update({ where: { id: params.id }, data }).catch(() => null);

@@ -8,7 +8,7 @@ import { nudgeFacts, creatorNudge, nudgeMessage } from "../src/lib/artie/nudge";
 import { summariseProgramme, publicView, type OverviewLike } from "../src/lib/artie/summary";
 import { secretMatches, bearerFrom } from "../src/lib/artie/trackerAuth";
 import { EUR_TO_USD, PROGRAMMES, isProgramme } from "../src/lib/artie/programme";
-import { rampFor, campaignBenchmark, median, type RampSettings } from "../src/lib/artie/ramp";
+import { rampFor, rollingFor, isHandled, campaignBenchmark, median, type RampSettings } from "../src/lib/artie/ramp";
 import { isArtieReviewer, isArtieOnly } from "../src/lib/artieAccess";
 import { STUDIO_APPS, studioApp, appKey } from "../src/lib/appStudio";
 import { needsLinkCheck, SIMILAR_VIEWS_RATIO, countVideos, detectCandidates, type CountPost } from "../src/lib/artie/bonus";
@@ -435,6 +435,26 @@ ok(V(25, [rp("tiktok", 1200, 20)]).verdict === "let_go" && V(25, [rp("tiktok", 1
 ok(V(null, [], 10).verdict === "warn" && V(null, [], 25).verdict === "let_go" && V(null, [], 3).verdict === "wait", "never posted: warn after a week, let go after a full window, wait if brand new");
 ok(V(25, [rp("tiktok", 9999, 20)]).verdict === "keep", "9,999 at the end of the window is a keep, not a removal");
 ok(["keep", "wait", "warn", "let_go"].includes(V(12, [rp("tiktok", 5000, 10)]).verdict) && V(12, [rp("tiktok", 5000, 10)]).action.length > 10, "every result carries a plain directive");
+
+// rolling check for established creators: an old viral video doesn't protect anyone
+const RO = (first: number | null, posts: ReturnType<typeof rp>[], joined: number | null = first) =>
+  rollingFor({ firstPostAt: first == null ? null : ago(first), joinedAt: joined == null ? null : ago(joined), posts, now: RNOW, settings: RS, benchmark: bench });
+ok(RO(200, [rp("tiktok", 500, 3), rp("instagram", 6000, 10)]).verdict === "keep", "established, a 6K video 10 days ago: keep");
+ok(RO(200, [rp("tiktok", 900000, 120), rp("tiktok", 500, 5), rp("instagram", 700, 8)]).verdict === "let_go", "went viral 4 months ago but nothing above the floor in 35 days: let go — the old hit doesn't protect them");
+ok(RO(200, [rp("tiktok", 5000, 28), rp("tiktok", 600, 4)]).verdict === "warn", "last good video 28 days ago, nothing in the last 21: warn (not yet let go)");
+ok(RO(200, [rp("tiktok", 600, 4), rp("instagram", 800, 12)]).verdict === "let_go", "nothing above the floor in 35+ days with plenty of history: let go");
+ok(RO(200, []).verdict === "let_go" && RO(200, []).action.includes("hasn't posted"), "established, no posts at all in 35 days: let go, and it says they haven't posted");
+ok(RO(40, [rp("tiktok", 800, 4)], 40).verdict === "let_go" && RO(36, [rp("tiktok", 800, 4)], 36).verdict === "let_go", "36+ days of history and nothing above the floor: let go");
+ok(RO(200, [rp("tiktok", 5000, 28), rp("tiktok", 600, 4)]).action.includes("let go at 35 days"), "the warning tells them the deadline");
+ok(RO(200, [rp("tiktok", 20000, 6)]).status === "hit" && RO(200, [rp("tiktok", 20000, 6)]).verdict === "keep", "a recent viral video is a keep and flagged as a hit");
+ok(RO(300, [rp("facebook", 4500, 9)]).verdict === "keep", "Facebook counts for the rolling check too");
+
+// keep / let go decisions
+const inDays = (d: number) => new Date(RNOW.getTime() + d * 86400000);
+ok(!isHandled(null, RNOW) && !isHandled({ decision: null, snoozeUntil: null }, RNOW), "no decision = still open");
+ok(isHandled({ decision: "let_go", snoozeUntil: null }, RNOW) && isHandled({ decision: "let_go", snoozeUntil: inDays(-5) }, RNOW), "let go = handled, and it stays handled");
+ok(isHandled({ decision: "keep", snoozeUntil: inDays(10) }, RNOW), "keep hides the flag while the 3-week snooze runs");
+ok(!isHandled({ decision: "keep", snoozeUntil: inDays(-1) }, RNOW) && !isHandled({ decision: "keep", snoozeUntil: null }, RNOW), "once the snooze ends, they're flagged again if they still deserve it");
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

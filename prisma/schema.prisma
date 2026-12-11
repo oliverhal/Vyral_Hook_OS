@@ -436,6 +436,10 @@ model ArtieCreator {
   facebookLinked Boolean? // null = unknown whether their FB and IG accounts are linked
   avatarUrl      String? // profile picture from their tracked IG/TikTok account (ViralDeck)
   active         Boolean               @default(true)
+  reviewDecision    String? // reviewer's call from the performance card: 'keep' | 'let_go' (null = undecided)
+  reviewDecidedAt   DateTime?
+  reviewDecidedBy   String?
+  reviewSnoozeUntil DateTime? // a 'keep' hides the creator from 'needs a decision' until then
   accessToken    String                @unique // the creator's private link
   posts          ArtiePost[]
   candidates     ArtieBonusCandidate[]

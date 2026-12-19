@@ -7,7 +7,7 @@ import { paceFor } from "@/lib/artie/pace";
 import { getSettings } from "@/lib/artie/sync";
 import { parseJson, firstPostDates } from "@/lib/artie/views";
 import { PROGRAMMES, type Programme } from "@/lib/artie/programme";
-import { rampFor, rollingFor, isHandled, campaignBenchmark, VERDICT_ORDER, type RampPost } from "@/lib/artie/ramp";
+import { rampFor, rollingFor, trackingOverride, isHandled, campaignBenchmark, VERDICT_ORDER, type RampPost } from "@/lib/artie/ramp";
 
 
 /** Everything the dashboard shows for one programme + cycle, as a plain object (Dates not yet serialised). */
@@ -102,9 +102,11 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
       const isNew = first
         ? now.getTime() - first.getTime() <= (rs.days + 14) * DAY && !truncated
         : !!joined && now.getTime() - joined.getTime() <= 45 * DAY; // on the roster, no posts yet, joined recently
-      const r = isNew
+      const raw = isNew
         ? rampFor({ firstPostAt: first, joinedAt: joined, posts: mine, now, settings: rs, benchmark })
         : rollingFor({ firstPostAt: first, joinedAt: joined, posts: mine, now, settings: rs, benchmark });
+      const handleNames = ([["TikTok", c.tiktok], ["Instagram", c.instagram], ["Facebook", c.facebook]] as const).filter(([, h]) => h).map(([n]) => n);
+      const r = trackingOverride(raw, { trackedPlatforms: c.trackedPlatforms ?? null, handles: handleNames });
       const review = c.reviewDecision ? { decision: c.reviewDecision, by: c.reviewDecidedBy, at: c.reviewDecidedAt?.toISOString() ?? null, snoozeUntil: c.reviewSnoozeUntil?.toISOString() ?? null } : null;
       const handled = isHandled(c.reviewDecision ? { decision: c.reviewDecision, snoozeUntil: c.reviewSnoozeUntil } : null, now);
       list.push({ id: c.id, name: c.name, avatarUrl: c.avatarUrl, review, handled, group: isNew ? "new" : "established", firstPostAt: first?.toISOString() ?? null, joinedAt: joined?.toISOString() ?? null, ...r });

@@ -439,6 +439,7 @@ model ArtieCreator {
   facebookLinked Boolean? // null = unknown whether their FB and IG accounts are linked
   avatarUrl      String? // profile picture from their tracked IG/TikTok account (ViralDeck)
   active         Boolean               @default(true)
+  trackedPlatforms  String? // comma list of platforms whose accounts ViralDeck is actually tracking for this creator (set by the video sync; null = not synced yet)
   reviewDecision    String? // reviewer's call from the performance card: 'keep' | 'let_go' (null = undecided)
   reviewDecidedAt   DateTime?
   reviewDecidedBy   String?

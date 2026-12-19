@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Rocket, ChevronDown, Check, X, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type Verdict = "keep" | "wait" | "warn" | "let_go";
+export type Verdict = "keep" | "wait" | "warn" | "let_go" | "check";
 export interface RampRow {
   id: string; name: string; avatarUrl: string | null;
   verdict: Verdict; action: string; status: string; group?: "new" | "established";
@@ -26,6 +26,7 @@ const views = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` 
 const PLAT: Record<string, string> = { instagram: "Instagram", tiktok: "TikTok", facebook: "Facebook" };
 const V: Record<Verdict, { label: string; cls: string; tile: string }> = {
   let_go: { label: "Let go", cls: "bg-rose-100 text-rose-700", tile: "border-rose-200 bg-rose-50 text-rose-700" },
+  check: { label: "Check", cls: "bg-sky-100 text-sky-700", tile: "border-sky-200 bg-sky-50 text-sky-700" },
   warn: { label: "Warn", cls: "bg-amber-100 text-amber-800", tile: "border-amber-200 bg-amber-50 text-amber-800" },
   wait: { label: "Wait", cls: "bg-slate-100 text-slate-600", tile: "border-slate-200 bg-slate-50 text-slate-600" },
   keep: { label: "Keep", cls: "bg-emerald-100 text-emerald-700", tile: "border-emerald-200 bg-emerald-50 text-emerald-700" },
@@ -39,7 +40,7 @@ export default function ArtieRampCard({ ramp, programme, onDecide }: { ramp: Ram
   const { settings: s, benchmark: b, counts: c } = ramp;
   const open_ = ramp.creators.filter((r) => !r.handled);
   const handled = ramp.creators.filter((r) => r.handled);
-  const decide = (r: RampRow) => r.verdict === "let_go" || r.verdict === "warn";
+  const decide = (r: RampRow) => r.verdict === "let_go" || r.verdict === "warn" || r.verdict === "check";
   const rows = filter === "decide" ? open_.filter(decide) : filter === "handled" ? handled : open_;
   const act = async (r: RampRow, d: "keep" | "let_go" | null) => { setBusy(r.id); try { await onDecide(r, d); } finally { setBusy(null); } };
 
@@ -56,13 +57,13 @@ export default function ArtieRampCard({ ramp, programme, onDecide }: { ramp: Ram
 
       {open && (
         <div className="px-4 sm:px-5 pb-5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3">
-            {(["let_go", "warn", "wait", "keep"] as const).map((k) => (
+          <div className={cn("grid grid-cols-2 gap-2.5 mb-3", (c.check ?? 0) > 0 ? "sm:grid-cols-5" : "sm:grid-cols-4")}>
+            {(["let_go", "check", "warn", "wait", "keep"] as const).filter((k) => k !== "check" || (c.check ?? 0) > 0).map((k) => (
               <div key={k} className={cn("rounded-xl border px-3 py-2.5", V[k].tile)}>
                 <p className="text-2xl font-black leading-none">{c[k] ?? 0}</p>
                 <p className="text-xs font-bold mt-1">{V[k].label}</p>
                 <p className="text-[11px] opacity-80 leading-snug mt-0.5">
-                  {k === "let_go" ? `nothing above ${views(s.floorViews)} for too long (new: ${s.days} days, others: ${s.letGoDays ?? s.days + 14})` : k === "warn" ? `nothing above ${views(s.floorViews)} for ${s.warnDays ?? s.days} days (new: past halfway)${s.avgFloorViews ? `, or one good video but typical posts under ${views(s.avgFloorViews)}` : ""}` : k === "wait" ? "new creator, still early — no action" : `recent video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
+                  {k === "check" ? "we can’t see their accounts in ViralDeck — fix before judging" : k === "let_go" ? `nothing above ${views(s.floorViews)} for too long (new: ${s.days} days, others: ${s.letGoDays ?? s.days + 14})` : k === "warn" ? `nothing above ${views(s.floorViews)} for ${s.warnDays ?? s.days} days (new: past halfway)${s.avgFloorViews ? `, or one good video but typical posts under ${views(s.avgFloorViews)}` : ""}` : k === "wait" ? "new creator, still early — no action" : `recent video above ${views(s.floorViews)} (${views(s.hitViews)}+ = viral)`}
                 </p>
               </div>
             ))}

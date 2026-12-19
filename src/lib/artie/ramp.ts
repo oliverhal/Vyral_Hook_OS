@@ -26,7 +26,7 @@ export type RampStatus = "hit" | "solid" | "building" | "behind" | "missed" | "n
 export interface Benchmark { medianViews: number; meanViews: number; videos: number; creators: number }
 
 /** The four plain outcomes a reviewer acts on. */
-export type RampVerdict = "keep" | "wait" | "warn" | "let_go";
+export type RampVerdict = "keep" | "wait" | "warn" | "let_go" | "check";
 
 export interface RampResult {
   status: RampStatus;
@@ -210,8 +210,22 @@ export function isHandled(r: { decision: string | null; snoozeUntil: Date | null
   return r.decision === "keep" && !!r.snoozeUntil && r.snoozeUntil.getTime() > now.getTime();
 }
 
+/**
+ * "No posts" only means "hasn't posted" if we can actually SEE their accounts. If none of their accounts is tracked in
+ * ViralDeck (or the sheet has no handles), we know nothing — so never recommend letting them go; ask for a tracking check.
+ */
+export function trackingOverride(r: RampResult, t: { trackedPlatforms: string | null; handles: string[] }): RampResult {
+  if (r.videos > 0 || r.best) return r; // we can see posts, so we can see them
+  const tracked = (t.trackedPlatforms ?? "").split(",").filter(Boolean);
+  if (tracked.length > 0) return r; // at least one account is tracked and still nothing: a genuine non-poster
+  const where = t.handles.length ? t.handles.join(" / ") : null;
+  return { ...r, verdict: "check", action: where
+    ? `Check tracking — we can't see any posts because their ${where} ${t.handles.length === 1 ? "isn't" : "aren't"} tracked in ViralDeck yet. Add ${t.handles.length === 1 ? "it" : "them"} before judging; if they genuinely haven't posted, let them go`
+    : "Check tracking — there's no TikTok / Instagram / Facebook handle for them on the payroll sheet, so we can't see any posts" };
+}
+
 /** Most urgent first. */
-export const VERDICT_ORDER: Record<RampVerdict, number> = { let_go: 0, warn: 1, wait: 2, keep: 3 };
+export const VERDICT_ORDER: Record<RampVerdict, number> = { let_go: 0, check: 1, warn: 2, wait: 3, keep: 4 };
 
 /** Worst first, for a reviewer's attention. */
 export const RAMP_ORDER: Record<RampStatus, number> = { missed: 0, no_posts: 1, behind: 2, building: 3, too_early: 4, solid: 5, hit: 6 };

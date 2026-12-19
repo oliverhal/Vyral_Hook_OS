@@ -8,7 +8,7 @@ import { nudgeFacts, creatorNudge, nudgeMessage } from "../src/lib/artie/nudge";
 import { summariseProgramme, publicView, type OverviewLike } from "../src/lib/artie/summary";
 import { secretMatches, bearerFrom } from "../src/lib/artie/trackerAuth";
 import { EUR_TO_USD, PROGRAMMES, isProgramme } from "../src/lib/artie/programme";
-import { rampFor, rollingFor, isHandled, campaignBenchmark, median, type RampSettings } from "../src/lib/artie/ramp";
+import { rampFor, rollingFor, isHandled, trackingOverride, campaignBenchmark, median, type RampSettings } from "../src/lib/artie/ramp";
 import { isArtieReviewer, isArtieOnly } from "../src/lib/artieAccess";
 import { STUDIO_APPS, studioApp, appKey } from "../src/lib/appStudio";
 import { needsLinkCheck, SIMILAR_VIEWS_RATIO, countVideos, detectCandidates, type CountPost } from "../src/lib/artie/bonus";
@@ -478,6 +478,15 @@ ok(RC(200, steady).verdict === "keep", "a 6K video plus a healthy average: keep"
 ok(RC(200, [rp("tiktok", 90000, 9), ...oneOff.slice(1)]).verdict === "keep", "a true viral hit (50K+) is exempt from the consistency warning");
 ok(RC(200, [rp("tiktok", 6000, 9), rp("tiktok", 200, 8)]).verdict === "keep", "too few settled videos (<5): no consistency judgement yet");
 ok(rollingFor({ firstPostAt: ago(200), joinedAt: ago(200), posts: oneOff, now: RNOW, settings: { ...CONS, avgFloorViews: null }, benchmark: bench }).verdict === "keep", "consistency off (null) = old behaviour");
+
+// can't see them ≠ hasn't posted
+const never = RO(200, [], 200);
+ok(never.verdict === "let_go", "(baseline) no posts at all for 35+ days = let go");
+const untracked = trackingOverride(never, { trackedPlatforms: null, handles: ["TikTok", "Instagram"] });
+ok(untracked.verdict === "check" && untracked.action.includes("TikTok / Instagram aren't tracked in ViralDeck"), "no posts AND their accounts aren't tracked in ViralDeck: 'check tracking', never let go");
+ok(trackingOverride(never, { trackedPlatforms: "", handles: ["Instagram"] }).verdict === "check" && trackingOverride(never, { trackedPlatforms: "", handles: [] }).action.includes("no TikTok / Instagram / Facebook handle"), "nothing tracked, or no handles on the sheet at all: check");
+ok(trackingOverride(never, { trackedPlatforms: "instagram", handles: ["TikTok", "Instagram"] }).verdict === "let_go", "an account IS tracked and still nothing posted: a genuine non-poster, let go stands");
+ok(trackingOverride(RO(200, [rp("tiktok", 800, 3)]), { trackedPlatforms: null, handles: ["TikTok"] }).verdict === "let_go", "if we can see posts at all, the tracking check doesn't apply");
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

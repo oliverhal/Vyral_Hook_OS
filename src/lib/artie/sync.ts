@@ -145,6 +145,15 @@ export async function syncVideos(programme: Programme = "artie"): Promise<{ matc
   const tracked = mine.filter((m) => m.creatorId);
   const unmatchedAccounts = mine.filter((m) => !m.creatorId);
 
+  // Which of each creator's platforms ViralDeck is actually tracking. Needed to tell "hasn't posted" from "we can't see them".
+  const trackedBy = new Map<string, Set<string>>();
+  for (const m of tracked) (trackedBy.get(m.creatorId as string) ?? trackedBy.set(m.creatorId as string, new Set()).get(m.creatorId as string)!).add(m.a.platform);
+  const trackedUpdates = creators
+    .map((c) => ({ c, v: Array.from(trackedBy.get(c.id) ?? []).sort().join(",") }))
+    .filter(({ c, v }) => (c.trackedPlatforms ?? null) !== v)
+    .map(({ c, v }) => prisma.artieCreator.update({ where: { id: c.id }, data: { trackedPlatforms: v } }));
+  for (let i = 0; i < trackedUpdates.length; i += 50) await prisma.$transaction(trackedUpdates.slice(i, i + 50));
+
   // Profile pictures: IG first, then TikTok, then Facebook. Done before the slow video fetch so
   // they land even if the run is cut short.
   const pref = ["instagram", "tiktok", "facebook"];

@@ -488,5 +488,23 @@ ok(trackingOverride(never, { trackedPlatforms: "", handles: ["Instagram"] }).ver
 ok(trackingOverride(never, { trackedPlatforms: "instagram", handles: ["TikTok", "Instagram"] }).verdict === "let_go", "an account IS tracked and still nothing posted: a genuine non-poster, let go stands");
 ok(trackingOverride(RO(200, [rp("tiktok", 800, 3)]), { trackedPlatforms: null, handles: ["TikTok"] }).verdict === "let_go", "if we can see posts at all, the tracking check doesn't apply");
 
+
+// ── No-Instagram creators: TikTok anchors, so a TikTok+Facebook cross-post counts once ──
+{
+  const mk = (id: string, platform: string, t: number, caption: string) => ({ id, platform, publishedAt: t, durationSeconds: null, caption });
+  const base = Date.UTC(2026, 11, 1, 12);
+  const raw = [
+    mk("t1", "tiktok", base, "learn piano fast #artie"), mk("f1", "facebook", base + 120000, "learn piano fast #artie"),
+    mk("t2", "tiktok", base + 86400000, "second video here #artie"), mk("f2", "facebook", base + 86400000 + 60000, "second video here #artie"),
+  ];
+  const m = matchCrossPosts(raw);
+  const matchOf = new Map(m.map((r) => [r.postId, r.igId]));
+  const cps = raw.map((p) => ({ id: p.id, platform: p.platform, views: 100, igMatchId: matchOf.get(p.id) ?? null, countDecision: null }));
+  const c = countVideos(cps, "unique");
+  if (c.counted !== 2) throw new Error(`no-IG creator should count 2 unique videos, got ${c.counted}`);
+  console.log("ok: TikTok+Facebook only creator counts cross-posts once");
+}
+
+
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

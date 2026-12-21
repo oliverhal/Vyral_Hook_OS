@@ -28,12 +28,15 @@ export interface Group {
 export function groupPosts(posts: CountPost[]): Group[] {
   const byId = new Map(posts.map((p) => [p.id, p]));
   const groups = new Map<string, Group>();
+  // Anchors: every IG post, plus any post another post was matched to (a TikTok anchor when the creator has no IG).
+  const anchorIds = new Set(posts.map((p) => p.igMatchId).filter((x): x is string => !!x));
+  const isAnchor = (p: CountPost) => p.platform === "instagram" || anchorIds.has(p.id);
   for (const p of posts) {
-    if (p.platform === "instagram") groups.set(p.id, { primary: p, related: [] });
+    if (isAnchor(p)) groups.set(p.id, { primary: p, related: [] });
   }
   const standalone: Group[] = [];
   for (const p of posts) {
-    if (p.platform === "instagram") continue;
+    if (isAnchor(p)) continue;
     const ig = p.igMatchId ? groups.get(p.igMatchId) : undefined;
     if (ig && byId.has(p.igMatchId!)) ig.related.push(p);
     else standalone.push({ primary: p, related: [] });
@@ -66,7 +69,7 @@ export function countVideos(posts: CountPost[], mode: CountMode = "unique"): Cou
   let counted = 0;
   const needsReview: CountPost[] = [];
   for (const g of groups) {
-    if (g.primary.platform === "instagram") counted++;
+    if (g.primary.platform === "instagram" || g.related.length > 0) counted++;
     else if (g.primary.countDecision === "ignore") continue; // reviewer said no
     else if (mode === "unique" || g.primary.countDecision === "count") counted++;
     else needsReview.push(g.primary);

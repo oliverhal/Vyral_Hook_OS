@@ -69,8 +69,12 @@ function score(ig: MatchPost, other: MatchPost): number | null {
  * An IG post can be matched by at most one post per other platform.
  */
 export function matchCrossPosts(posts: MatchPost[]): MatchResult[] {
-  const igs = posts.filter((p) => p.platform === "instagram");
-  const others = posts.filter((p) => p.platform !== "instagram");
+  // Instagram is the anchor. A creator with no Instagram posts at all (e.g. only TikTok + Facebook
+  // tracked) would otherwise have every cross-post counted twice, so TikTok anchors instead.
+  const hasIg = posts.some((p) => p.platform === "instagram");
+  const anchorPlatform = hasIg ? "instagram" : "tiktok";
+  const igs = posts.filter((p) => p.platform === anchorPlatform);
+  const others = posts.filter((p) => p.platform !== anchorPlatform);
 
   const candidates: MatchResult[] = [];
   for (const o of others) {

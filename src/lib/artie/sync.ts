@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import * as viraldeck from "@/lib/viraldeck";
 import { normalizeHandle } from "@/lib/connectedAccounts";
-import { cycleFor, shiftCycle, inCycle, removalGraceEnd, type Cycle } from "./cycle";
+import { cycleFor, shiftCycle, inCycle, removalGraceEnd, parseCuts, ARTIE_TZ, type Cycle, type CycleCuts } from "./cycle";
 import { fetchRoster } from "./payrollSheet";
 import { matchCrossPosts } from "./match";
 import { detectCandidates, type CountPost } from "./bonus";
@@ -21,6 +21,11 @@ export async function getSettings(programme: Programme = "artie") {
     create: { id: cfg.settingsId, payrollClient: cfg.payrollClientDefault, ...cfg.defaults }, // includes threshold/amount/videosPerDay
     update: {},
   });
+}
+
+/** This programme's pay-cycle cutoff overrides (empty = every cycle closes on the standard 28th). */
+export async function getCycleCuts(programme: Programme = "artie"): Promise<CycleCuts> {
+  return parseCuts((await getSettings(programme)).cycleCutoffs);
 }
 
 // ── Roster ───────────────────────────────────────────────────────────────────
@@ -63,7 +68,8 @@ export async function syncRoster(programme: Programme = "artie"): Promise<{ crea
   let deactivated = 0;
   // Someone who left but never posted in the open cycles has nothing to review or pay: drop them straight
   // away (and their private link with them) rather than keeping them for the grace period.
-  const open = { from: shiftCycle(cycleFor(now), -1).start, to: cycleFor(now).end };
+  const cuts = parseCuts(settings.cycleCutoffs);
+  const open = { from: shiftCycle(cycleFor(now, ARTIE_TZ, cuts), -1, ARTIE_TZ, cuts).start, to: cycleFor(now, ARTIE_TZ, cuts).end };
   const newlyGone = existing.filter((c) => c.active && !keep.has(c.sheetKey) && !c.removedAt).map((c) => c.id);
   const withPosts = new Set(
     newlyGone.length
@@ -75,7 +81,7 @@ export async function syncRoster(programme: Programme = "artie"): Promise<{ crea
     if (!c.removedAt) {
       if (withPosts.has(c.id)) await prisma.artieCreator.update({ where: { id: c.id }, data: { removedAt: now } });
       else { await prisma.artieCreator.update({ where: { id: c.id }, data: { removedAt: now, active: false } }); deactivated++; }
-    } else if (now.getTime() >= removalGraceEnd(c.removedAt).getTime()) {
+    } else if (now.getTime() >= removalGraceEnd(c.removedAt, ARTIE_TZ, cuts).getTime()) {
       await prisma.artieCreator.update({ where: { id: c.id }, data: { active: false } });
       deactivated++;
     }
@@ -134,8 +140,9 @@ export async function syncVideos(programme: Programme = "artie"): Promise<{ matc
   const key = viraldeck.programmeApiKey(programme);
   const projectId = await viraldeck.programmeProjectId(programme, key);
   const now = new Date();
-  const current = cycleFor(now);
-  const previous = shiftCycle(current, -1);
+  const cuts = await getCycleCuts(programme);
+  const current = cycleFor(now, ARTIE_TZ, cuts);
+  const previous = shiftCycle(current, -1, ARTIE_TZ, cuts);
 
   const accounts = (await viraldeck.listAccounts(projectId, key)).filter((a) => ["instagram", "tiktok", "facebook"].includes(a.platform));
   const creatorFor = buildAccountLookup(creators);
@@ -316,8 +323,9 @@ export async function runArtieSync(programme: Programme = "artie") {
 
 /** Cross-post matching + bonus candidates for the two open cycles. Cheap, so it can run on its own. */
 export async function deriveAll(programme: Programme = "artie") {
-  const current = cycleFor(new Date());
-  const previous = shiftCycle(current, -1);
+  const cuts = await getCycleCuts(programme);
+  const current = cycleFor(new Date(), ARTIE_TZ, cuts);
+  const previous = shiftCycle(current, -1, ARTIE_TZ, cuts);
   const matches = await recomputeMatches(programme, previous.start, current.end);
   const candidates = {
     [previous.key]: await recomputeCandidates(programme, previous),

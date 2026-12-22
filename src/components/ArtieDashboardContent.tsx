@@ -20,7 +20,7 @@ interface Overview {
   targetCreators?: number | null;
   ramp?: RampData | null;
   monthlyCostPerCreator?: number | null;
-  cycle: { key: string; start: string; end: string; startLabel: string; endLabel: string; prevKey: string; nextKey: string; isCurrent: boolean };
+  cycle: { key: string; start: string; end: string; startLabel: string; endLabel: string; lastDay?: number; customEnd?: boolean; endYear?: number; endMonth?: number; maxDay?: number; prevKey: string; nextKey: string; isCurrent: boolean };
   bonusSummary: { givenCount: number; givenAmount: number; pendingCount: number; pendingAmount: number; pendingLinkChecks: number; pendingPlainAmount: number; rejectedCount: number };
   creators: Row[];
   settings: {
@@ -54,6 +54,9 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
   const [filter, setFilter] = useState<"all" | "pending" | "linked" | "behind" | "differ" | "untracked">("all");
   const [sort, setSort] = useState<"name" | "counted" | "pending" | "pace" | "attention">("name");
   const [links, setLinks] = useState<Record<string, string> | null>(null);
+  const [editingEnd, setEditingEnd] = useState(false);
+  const [endDate, setEndDate] = useState("");
+  const [savingEnd, setSavingEnd] = useState(false);
 
   const notify = (msg: string, ok = true) => { setToast({ msg, ok }); setTimeout(() => setToast(null), 4000); };
 
@@ -67,6 +70,22 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
   }, [api]);
 
   useEffect(() => { load(cycleKey); }, [cycleKey, load]);
+
+  // Change which day this pay cycle closes on (default the 28th). Videos are re-sorted into cycles straight away.
+  async function saveEnd(day: number | null) {
+    if (!data) return;
+    setSavingEnd(true);
+    const res = await fetch(`${api}/settings`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cycleCutoffs: { [data.cycle.key]: day } }),
+    });
+    const json = await res.json().catch(() => null);
+    setSavingEnd(false);
+    if (!res.ok) return notify(json?.error ?? `Couldn't save (HTTP ${res.status})`, false);
+    setEditingEnd(false);
+    notify(day == null ? "Back to the standard 28th" : "Cycle end updated — video counts have been recalculated");
+    load(cycleKey);
+  }
 
   async function syncNow() {
     setSyncing(true);
@@ -362,7 +381,22 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
 
       <div className="flex items-center gap-3 mb-4">
         <button onClick={() => setCycleKey(cycle.prevKey)} className="p-2 rounded-lg hover:bg-slate-100"><ChevronLeft className="w-4 h-4" /></button>
-        <div className="text-sm"><strong className="text-slate-900">{cycle.startLabel} → {cycle.endLabel}</strong> {cycle.isCurrent && <span className="badge bg-emerald-100 text-emerald-700 ml-2">current cycle</span>}</div>
+        <div className="text-sm"><strong className="text-slate-900">{cycle.startLabel} → {cycle.endLabel}</strong> {cycle.isCurrent && <span className="badge bg-emerald-100 text-emerald-700 ml-2">current cycle</span>}{cycle.customEnd && <span className="badge bg-amber-100 text-amber-700 ml-2" title="This cycle closes on a different day than the standard 28th">custom end</span>}
+          {cycle.maxDay != null && !editingEnd && (
+            <button className="ml-3 text-xs text-slate-500 underline hover:text-slate-800"
+              onClick={() => { setEndDate(`${cycle.endYear}-${String(cycle.endMonth).padStart(2, "0")}-${String(cycle.lastDay ?? 28).padStart(2, "0")}`); setEditingEnd(true); }}>Change end date</button>
+          )}
+          {editingEnd && cycle.maxDay != null && (
+            <span className="ml-3 inline-flex items-center gap-2">
+              <span className="text-xs text-slate-500">Last day that counts:</span>
+              <input type="date" className="input !py-1 !text-xs w-36" value={endDate} onChange={(e) => setEndDate(e.target.value)}
+                min={`${cycle.endYear}-${String(cycle.endMonth).padStart(2, "0")}-15`} max={`${cycle.endYear}-${String(cycle.endMonth).padStart(2, "0")}-${String(cycle.maxDay).padStart(2, "0")}`} />
+              <button disabled={savingEnd || !endDate} onClick={() => saveEnd(Number(endDate.slice(8, 10)))} className="btn-primary !py-1 !px-3 !text-xs disabled:opacity-50">{savingEnd ? "Saving…" : "Save"}</button>
+              {cycle.customEnd && <button disabled={savingEnd} onClick={() => saveEnd(null)} className="text-xs text-slate-500 underline">Reset to 28th</button>}
+              <button onClick={() => setEditingEnd(false)} className="text-xs text-slate-500 underline">Cancel</button>
+            </span>
+          )}
+        </div>
         <button onClick={() => setCycleKey(cycle.nextKey)} className="p-2 rounded-lg hover:bg-slate-100"><ChevronRight className="w-4 h-4" /></button>
         <div className="flex-1" />
         <div className="relative w-72">

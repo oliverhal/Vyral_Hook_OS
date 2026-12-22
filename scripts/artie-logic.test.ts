@@ -1,4 +1,4 @@
-import { cycleFor, shiftCycle, cycleByKey, inCycle, zonedMidnight, removalGraceEnd } from "../src/lib/artie/cycle";
+import { cycleFor, shiftCycle, cycleByKey, inCycle, zonedMidnight, removalGraceEnd, parseCuts, ARTIE_TZ } from "../src/lib/artie/cycle";
 import { matchCrossPosts } from "../src/lib/artie/match";
 import { parseCsv, parseRoster, sheetExportUrl, extractHandle, parseRate, resolveFacebookShares, FB_SHARE_PREFIX, parseStartDate } from "../src/lib/artie/payrollSheet";
 import { paceFor } from "../src/lib/artie/pace";
@@ -505,6 +505,31 @@ ok(trackingOverride(RO(200, [rp("tiktok", 800, 3)]), { trackedPlatforms: null, h
   console.log("ok: TikTok+Facebook only creator counts cross-posts once");
 }
 
+
+
+// ── editable cycle end dates ───────────────────────────────────────────────
+{
+  const cuts = { "2026-12": 27 }; // this cycle closes after the 27th instead of the 28th
+  const dec = cycleByKey("2026-12", ARTIE_TZ, cuts)!;
+  ok(iso(dec.end) === "2026-12-28T00:00:00.000Z" && dec.endLabel === "27 Dec" && dec.customEnd === true, "27 Dec cutoff: cycle ends 28 Dec 00:00, labelled 27 Dec, flagged custom");
+  ok(cycleFor(new Date("2026-12-27T23:59:00Z"), ARTIE_TZ, cuts).key === "2026-12", "27 Dec 23:59 still counts in the closing cycle");
+  ok(cycleFor(new Date("2026-12-28T00:00:00Z"), ARTIE_TZ, cuts).key === "2027-01", "28 Dec 00:00 now belongs to the next cycle");
+  const jan = cycleByKey("2027-01", ARTIE_TZ, cuts)!;
+  ok(iso(jan.start) === iso(dec.end) && jan.startLabel === "28 Dec", "the next cycle starts exactly where the shortened one ends (no gap, no overlap)");
+  ok(shiftCycle(dec, 1, ARTIE_TZ, cuts).key === "2027-01" && shiftCycle(jan, -1, ARTIE_TZ, cuts).end.getTime() === jan.start.getTime(), "shifting forwards/backwards keeps the same boundaries");
+  ok(iso(cycleByKey("2026-11", ARTIE_TZ, cuts)!.end) === "2026-11-29T00:00:00.000Z", "other cycles keep the standard 28th");
+  // a later cutoff (the 31st) stretches the cycle
+  const late = { "2026-12": 31 };
+  ok(cycleFor(new Date("2026-12-31T23:59:00Z"), ARTIE_TZ, late).key === "2026-12" && cycleFor(new Date("2027-01-01T00:00:00Z"), ARTIE_TZ, late).key === "2027-01", "31 Dec cutoff: 31 Dec counts, 1 Jan starts the next");
+  ok(iso(cycleByKey("2027-01", ARTIE_TZ, late)!.start) === "2027-01-01T00:00:00.000Z", "…and Jan starts on 1 Jan");
+  // no cuts = exactly the old behaviour
+  ok(iso(cycleByKey("2026-12")!.end) === "2026-12-29T00:00:00.000Z" && !cycleByKey("2026-12")!.customEnd, "no overrides = standard 28th");
+  // stored JSON is validated
+  ok(JSON.stringify(parseCuts('{"2026-12":27,"2027-02":30,"bad":5,"2026-13":3,"2026-11":"x"}')) === '{"2026-12":27}', "parseCuts drops impossible dates (30 Feb), bad keys and non-numbers");
+  ok(Object.keys(parseCuts("not json")).length === 0 && Object.keys(parseCuts(null)).length === 0, "parseCuts tolerates junk / null");
+  // removal grace follows the custom cutoff
+  ok(iso(removalGraceEnd(new Date("2026-12-10T00:00:00Z"), ARTIE_TZ, cuts)) === "2026-12-30T00:00:00.000Z", "removal grace period ends 2 days after the custom close");
+}
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

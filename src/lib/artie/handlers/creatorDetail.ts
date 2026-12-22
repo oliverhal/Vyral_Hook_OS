@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireArtieReviewer } from "@/lib/artieServer";
-import { cycleByKey, cycleFor, shiftCycle } from "@/lib/artie/cycle";
+import { cycleByKey, cycleFor, shiftCycle, parseCuts, ARTIE_TZ } from "@/lib/artie/cycle";
 import { loadCreatorCycle, parseJson } from "@/lib/artie/views";
 import { paceFor } from "@/lib/artie/pace";
 import { firstPostDates } from "@/lib/artie/views";
@@ -18,8 +18,9 @@ export async function handleDetailGet(programme: Programme, req: NextRequest, { 
   if (!creator || programmeOf(creator.programme) !== programme) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const now = new Date();
-  const cycle = cycleByKey(req.nextUrl.searchParams.get("cycle") ?? "") ?? cycleFor(now);
   const settingsRow = await prisma.artieSettings.findUnique({ where: { id: PROGRAMMES[programme].settingsId } });
+  const cuts = parseCuts(settingsRow?.cycleCutoffs);
+  const cycle = cycleByKey(req.nextUrl.searchParams.get("cycle") ?? "", ARTIE_TZ, cuts) ?? cycleFor(now, ARTIE_TZ, cuts);
   const { posts, counts } = await loadCreatorCycle(prisma, creator.id, cycle, settingsRow?.countMode === "instagram" ? "instagram" : "unique");
   const firstPostAt = (await firstPostDates(prisma, [creator.id])).get(creator.id) ?? null;
   const candidates = await prisma.artieBonusCandidate.findMany({
@@ -38,7 +39,7 @@ export async function handleDetailGet(programme: Programme, req: NextRequest, { 
       facebookLinked: creator.facebookLinked, accessToken: creator.accessToken,
     },
     cycle: { key: cycle.key, startLabel: cycle.startLabel, endLabel: cycle.endLabel,
-      prevKey: shiftCycle(cycle, -1).key, nextKey: shiftCycle(cycle, 1).key, isCurrent: cycle.key === cycleFor(now).key },
+      prevKey: shiftCycle(cycle, -1, ARTIE_TZ, cuts).key, nextKey: shiftCycle(cycle, 1, ARTIE_TZ, cuts).key, isCurrent: cycle.key === cycleFor(now, ARTIE_TZ, cuts).key },
     counts: { counted: counts.counted, perPlatform: counts.perPlatform, discrepancy: counts.discrepancy },
     currency: settings?.currency ?? "USD",
     pace: paceFor({ counted: counts.counted, cycle, firstPostAt, now, perDay: settingsRow?.videosPerDay ?? 2 }),

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireArtieReviewer } from "@/lib/artieServer";
-import { cycleByKey } from "@/lib/artie/cycle";
+import { cycleByKey, ARTIE_TZ } from "@/lib/artie/cycle";
+import { getCycleCuts } from "@/lib/artie/sync";
 import { needsLinkCheck } from "@/lib/artie/bonus";
 import { parseJson } from "@/lib/artie/views";
 import { type Programme } from "@/lib/artie/programme";
@@ -12,7 +13,7 @@ export async function handleBulk(programme: Programme, req: NextRequest) {
   const auth = await requireArtieReviewer();
   if (auth.error) return auth.error;
   const { cycle: key } = await req.json().catch(() => ({} as { cycle?: string }));
-  const cycle = cycleByKey(String(key ?? ""));
+  const cycle = cycleByKey(String(key ?? ""), ARTIE_TZ, await getCycleCuts(programme));
   if (!cycle) return NextResponse.json({ error: "Invalid cycle" }, { status: 400 });
 
   const pending = await prisma.artieBonusCandidate.findMany({ where: { programme, cycleKey: cycle.key, status: "pending" } });

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireArtieReviewer } from "@/lib/artieServer";
-import { cycleFor } from "@/lib/artie/cycle";
-import { recomputeCandidates } from "@/lib/artie/sync";
+import { cycleFor, ARTIE_TZ } from "@/lib/artie/cycle";
+import { recomputeCandidates, getCycleCuts } from "@/lib/artie/sync";
 import { programmeOf } from "@/lib/artie/programme";
 
 // A reviewer's call on a single post: count/ignore a TikTok/Facebook post that
@@ -44,6 +44,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const updated = await prisma.artiePost.update({ where: { id: post.id }, data });
   // Matching and counting changed → bonus candidates for that cycle may too.
   const owner = await prisma.artieCreator.findUnique({ where: { id: post.creatorId }, select: { programme: true } });
-  await recomputeCandidates(programmeOf(owner?.programme), cycleFor(post.publishedAt));
+  const prog = programmeOf(owner?.programme);
+  await recomputeCandidates(prog, cycleFor(post.publishedAt, ARTIE_TZ, await getCycleCuts(prog)));
   return NextResponse.json({ ok: true, post: { id: updated.id, igMatchId: updated.igMatchId, matchSource: updated.matchSource, countDecision: updated.countDecision } });
 }

@@ -414,6 +414,7 @@ model ArtieSettings {
   rampMinVideos    Int       @default(5) // settled videos needed before judging a creator's typical views
   targetCreators   Int? // the headcount the client asked for; the programme goal is built on this, not on the (deliberately larger) roster
   monthlyCostPerCreator Float? // programme goal: fixed €/month creator budget per creator (from the client's pricing sheet); null = derive from average rate
+  cycleCutoffs     String? // JSON { "YYYY-MM": lastCountedDay } — overrides the standard 28th close for the cycle ENDING that month
   currency         String    @default("USD")
   lastRosterSyncAt DateTime?
   lastVideoSyncAt  DateTime?

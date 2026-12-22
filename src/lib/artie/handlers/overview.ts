@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireArtieReviewer } from "@/lib/artieServer";
-import { cycleByKey, cycleFor, shiftCycle, removalGraceEnd } from "@/lib/artie/cycle";
+import { cycleByKey, cycleFor, shiftCycle, removalGraceEnd, parseCuts, ARTIE_TZ, daysInMonth } from "@/lib/artie/cycle";
 import { countVideos, needsLinkCheck } from "@/lib/artie/bonus";
 import { paceFor } from "@/lib/artie/pace";
 import { getSettings } from "@/lib/artie/sync";
@@ -12,8 +12,9 @@ import { rampFor, rollingFor, trackingOverride, isHandled, campaignBenchmark, VE
 
 /** Everything the dashboard shows for one programme + cycle, as a plain object (Dates not yet serialised). */
 export async function computeOverview(programme: Programme, cycleKey: string, now = new Date()) {
-  const cycle = cycleByKey(cycleKey) ?? cycleFor(now);
   const settings = await getSettings(programme);
+  const cuts = parseCuts(settings.cycleCutoffs);
+  const cycle = cycleByKey(cycleKey, ARTIE_TZ, cuts) ?? cycleFor(now, ARTIE_TZ, cuts);
 
   const creators = await prisma.artieCreator.findMany({ where: { programme, active: true }, orderBy: { name: "asc" } });
   const ids = creators.map((c) => c.id);
@@ -41,7 +42,7 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
       // Removed from the sheet (fired/deleted) but kept until the pay cycle closes + a couple of days.
       startDate: firsts.get(c.id)?.toISOString() ?? null, // first post (not the sheet's onboarding date)
       pace: paceFor({ counted: counts.counted, cycle, firstPostAt: firsts.get(c.id) ?? null, now, perDay: settings.videosPerDay }),
-      leavingAfter: c.removedAt ? removalGraceEnd(c.removedAt).toISOString() : null,
+      leavingAfter: c.removedAt ? removalGraceEnd(c.removedAt, ARTIE_TZ, cuts).toISOString() : null,
       handles: { instagram: c.instagram, tiktok: c.tiktok, facebook: c.facebook },
       counted: counts.counted, perPlatform: counts.perPlatform, discrepancy: counts.discrepancy,
       needsReview: counts.needsReview.length,
@@ -128,7 +129,10 @@ export async function computeOverview(programme: Programme, cycleKey: string, no
     monthlyCostPerCreator: settings.monthlyCostPerCreator ?? PROGRAMMES[programme].defaults.monthlyCostPerCreator,
     bonusSummary,
     cycle: { key: cycle.key, start: cycle.start, end: cycle.end, startLabel: cycle.startLabel, endLabel: cycle.endLabel,
-      prevKey: shiftCycle(cycle, -1).key, nextKey: shiftCycle(cycle, 1).key, isCurrent: cycle.key === cycleFor(now).key },
+      // Editable closing day: the last day of this cycle that still counts (28 unless changed), and the dates it may be set to.
+      lastDay: Number(cycle.endLabel.split(" ")[0]), customEnd: !!cycle.customEnd,
+      endYear: Number(cycle.key.slice(0, 4)), endMonth: Number(cycle.key.slice(5)), maxDay: daysInMonth(Number(cycle.key.slice(0, 4)), Number(cycle.key.slice(5)) - 1),
+      prevKey: shiftCycle(cycle, -1, ARTIE_TZ, cuts).key, nextKey: shiftCycle(cycle, 1, ARTIE_TZ, cuts).key, isCurrent: cycle.key === cycleFor(now, ARTIE_TZ, cuts).key },
     creators: rows,
     settings: {
       payrollSheetUrl: settings.payrollSheetUrl, payrollClient: settings.payrollClient, countMode: settings.countMode, videosPerDay: settings.videosPerDay, showPaceToCreators: settings.showPaceToCreators, showRankToCreators: settings.showRankToCreators, rampEnabled: rampOn, rampDays: settings.rampDays, rampHitViews: settings.rampHitViews, rampFloorViews: settings.rampFloorViews, rampWarnDays: settings.rampWarnDays, rampAvgViews: settings.rampAvgViews, rampLetGoDays: settings.rampLetGoDays, rampMinVideos: settings.rampMinVideos, bonusEnabled: settings.bonusEnabled, bonusThreshold: settings.bonusThreshold, bonusAmount: settings.bonusAmount,

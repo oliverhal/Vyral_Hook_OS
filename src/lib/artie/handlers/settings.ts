@@ -2,15 +2,38 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireArtieReviewer } from "@/lib/artieServer";
 import { sheetExportUrl } from "@/lib/artie/payrollSheet";
-import { getSettings } from "@/lib/artie/sync";
+import { getSettings, deriveAll } from "@/lib/artie/sync";
+import { parseCuts, daysInMonth } from "@/lib/artie/cycle";
 import { PROGRAMMES, type Programme } from "@/lib/artie/programme";
 
 export async function handleSettingsPut(programme: Programme, req: NextRequest) {
   const auth = await requireArtieReviewer();
   if (auth.error) return auth.error;
   const body = await req.json().catch(() => ({}));
-  await getSettings(programme);
+  const current = await getSettings(programme);
   const data: Record<string, unknown> = {};
+  let cutsChanged = false;
+
+  // { cycleCutoffs: { "2026-12": 27 } } sets the last counted day of the cycle ending that month;
+  // null for a month puts it back to the standard 28th. Other months' overrides are kept.
+  if ("cycleCutoffs" in body) {
+    const incoming = body.cycleCutoffs;
+    if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return NextResponse.json({ error: "cycleCutoffs must be an object like { \"2026-12\": 27 }" }, { status: 400 });
+    const next = parseCuts(current.cycleCutoffs);
+    for (const [k, v] of Object.entries(incoming as Record<string, unknown>)) {
+      const m = /^(\d{4})-(\d{2})$/.exec(k);
+      if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return NextResponse.json({ error: `Invalid cycle ${k}` }, { status: 400 });
+      if (v === null) { delete next[k]; continue; }
+      const day = Number(v);
+      if (!Number.isInteger(day) || day < 15 || day > daysInMonth(Number(m[1]), Number(m[2]) - 1)) {
+        return NextResponse.json({ error: "The last counted day has to be a real date in that month, from the 15th onwards" }, { status: 400 });
+      }
+      if (day === 28) delete next[k]; // 28 is the standard — storing it adds nothing
+      else next[k] = day;
+    }
+    data.cycleCutoffs = Object.keys(next).length ? JSON.stringify(next) : null;
+    cutsChanged = true;
+  }
 
   if ("payrollSheetUrl" in body) {
     const url = typeof body.payrollSheetUrl === "string" ? body.payrollSheetUrl.trim() : "";
@@ -85,5 +108,7 @@ export async function handleSettingsPut(programme: Programme, req: NextRequest) 
   }
   if (Object.keys(data).length === 0) return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
   await prisma.artieSettings.update({ where: { id: PROGRAMMES[programme].settingsId }, data });
+  // Moving a cutoff moves videos between cycles, so bonus candidates for the open cycles need redoing.
+  if (cutsChanged) await deriveAll(programme);
   return NextResponse.json({ ok: true });
 }

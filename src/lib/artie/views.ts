@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cycleFor, shiftCycle, type Cycle } from "./cycle";
+import { cycleFor, shiftCycle, parseCuts, ARTIE_TZ, type Cycle } from "./cycle";
 import { countVideos, type CountPost, type CountMode } from "./bonus";
 import { paceFor, type PaceStatus } from "./pace";
 import { rankTier, type RankTier, type RankInput } from "./rank";
@@ -118,7 +118,7 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
   const threshold = settings?.bonusThreshold ?? 100000;
   const mode: CountMode = settings?.countMode === "instagram" ? "instagram" : "unique";
 
-  const current = cycleFor(now);
+  const current = cycleFor(now, ARTIE_TZ, parseCuts(settings?.cycleCutoffs));
   const firstPostAt = (await firstPostDates(db, [creator.id])).get(creator.id) ?? null;
   const { posts, candidates, counts } = await loadCreatorCycle(db, creator.id, current, mode);
   const postById = new Map(posts.map((p) => [p.id, p]));

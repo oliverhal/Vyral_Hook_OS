@@ -1,3 +1,4 @@
+import { standingFor, validateTiers, parseTiers, DEFAULT_TIERS, fmtAdjust, tierMessage, matchNames } from "../src/lib/artie/tiers";
 import { cycleFor, shiftCycle, cycleByKey, inCycle, zonedMidnight, removalGraceEnd, parseCuts, ARTIE_TZ } from "../src/lib/artie/cycle";
 import { matchCrossPosts } from "../src/lib/artie/match";
 import { parseCsv, parseRoster, sheetExportUrl, extractHandle, parseRate, resolveFacebookShares, FB_SHARE_PREFIX, parseStartDate } from "../src/lib/artie/payrollSheet";
@@ -529,6 +530,35 @@ ok(trackingOverride(RO(200, [rp("tiktok", 800, 3)]), { trackedPlatforms: null, h
   ok(Object.keys(parseCuts("not json")).length === 0 && Object.keys(parseCuts(null)).length === 0, "parseCuts tolerates junk / null");
   // removal grace follows the custom cutoff
   ok(iso(removalGraceEnd(new Date("2026-12-10T00:00:00Z"), ARTIE_TZ, cuts)) === "2026-12-30T00:00:00.000Z", "removal grace period ends 2 days after the custom close");
+}
+
+
+
+// ── monthly view tiers ──
+{
+  const T = DEFAULT_TIERS;
+  const at = (v: number) => standingFor(T, v).tier.key;
+  ok(at(0) === "starter" && at(29_999) === "starter", "under 30K is the lowest tier");
+  ok(at(30_000) === "bronze" && at(99_999) === "bronze", "30K–99,999 is Bronze");
+  ok(at(100_000) === "silver" && at(999_999) === "silver", "100K–999,999 is Silver");
+  ok(at(1_000_000) === "gold" && at(1_999_999) === "gold", "1M is Gold");
+  ok(at(2_000_000) === "diamond" && at(4_999_999) === "diamond", "2M is Diamond");
+  ok(at(5_000_000) === "legend" && at(50_000_000) === "legend", "5M is the top tier");
+  const s = standingFor(T, 84_126);
+  ok(s.next?.key === "silver" && s.toNext === 15_874, "Mia (84,126) is 15,874 from Silver");
+  ok(s.toSafe === 15_874 && s.safe?.key === "silver", "first no-deduction tier is Silver");
+  ok(standingFor(T, 5_000_001).next === null && standingFor(T, 5_000_001).pct === 100, "no next tier at the top");
+  ok(fmtAdjust(1000) === "base rate + $1,000" && fmtAdjust(-200) === "base rate − $200" && fmtAdjust(0) === "base rate", "pay shown relative to base rate");
+  ok(validateTiers([{ name: "A", minViews: 10, adjust: 0 }, { name: "B", minViews: 20, adjust: 5 }]).ok === false, "lowest tier must start at 0");
+  ok(validateTiers([{ name: "A", minViews: 0, adjust: 0 }, { name: "A", minViews: 5, adjust: 5 }]).ok === false, "tier names must differ");
+  ok(parseTiers("not json") === DEFAULT_TIERS && parseTiers(null) === DEFAULT_TIERS, "bad config falls back to defaults");
+  ok(/Fresh start/.test(tierMessage(standingFor(T, 0), 30).headline), "zero views gets a fresh-start message, not a telling-off");
+  ok(!/behind|fail|lose|penal/i.test(tierMessage(standingFor(T, 20_000), 10).headline + tierMessage(standingFor(T, 20_000), 10).detail), "tier copy stays positive");
+  const roster = [{ id: "1", name: "Mia de Boer" }, { id: "2", name: "Maia Koch" }, { id: "3", name: "Julia Bode" }, { id: "4", name: "Julia Scekic" }, { id: "5", name: "Laura Floerchinger" }];
+  const m = matchNames(["Mia", "Julia", "Julia Bode", "Laura Floerchinger", "Kevin"], roster);
+  ok(m.matched.map((x) => x.id).join() === "1,3,5", "names match their roster creator (Mia ≠ Maia)");
+  ok(m.ambiguous.length === 1 && m.ambiguous[0].input === "Julia" && m.ambiguous[0].options.length === 2, "a first name shared by two creators is flagged, never guessed");
+  ok(m.missing.join() === "Kevin", "unknown names are reported");
 }
 
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");

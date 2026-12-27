@@ -1,5 +1,6 @@
 "use client";
 
+import ArtieTiersPanel from "./ArtieTiersPanel";
 import { useCallback, useEffect, useState } from "react";
 import type { Programme } from "@/lib/artie/programme";
 import Link from "next/link";
@@ -331,6 +332,8 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
           )}
         </div>
       )}
+
+      {programme === "pazi" && <ArtieTiersPanel api={api} notify={notify} />}
 
       <ArtieHowItWorks threshold={settings.bonusThreshold} currency={settings.currency} bonusAmount={settings.bonusAmount} bonusEnabled={bonusOn} storageKey={`${programme}-guide`} />
 

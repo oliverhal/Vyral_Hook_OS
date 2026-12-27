@@ -1,3 +1,4 @@
+import { updateTiers } from "./tierSync";
 import { randomBytes } from "crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -191,6 +192,9 @@ export async function syncVideos(programme: Programme = "artie"): Promise<{ matc
 
   const existing = await prisma.artiePost.findMany({ where: { creatorId: { in: creators.map((c) => c.id) }, publishedAt: { gte: previous.start, lt: current.end } } });
   const byKey = new Map(existing.map((p) => [`${p.platform}:${p.platformVideoId}`, p]));
+  // The same reel can be tracked under two accounts (e.g. a renamed Instagram handle that ViralDeck now has twice) and
+  // arrives with a different id each time. One reel = one video: remember URLs we already hold for this creator.
+  const seenUrl = new Set(existing.map((p) => postUrlKey(p.creatorId, p.platform, p.url)));
   const toCreate: Prisma.ArtiePostCreateManyInput[] = [];
   const updates: ReturnType<typeof prisma.artiePost.update>[] = [];
   let matched = 0;
@@ -204,8 +208,12 @@ export async function syncVideos(programme: Programme = "artie"): Promise<{ matc
         caption: v.title, publishedAt: new Date(v.publishedAt as string), views: v.views,
       };
       const cur = byKey.get(`${row.platform}:${row.platformVideoId}`);
-      if (!cur) toCreate.push(row);
-      else if (cur.creatorId !== row.creatorId || cur.views !== row.views || cur.caption !== row.caption) {
+      if (!cur) {
+        const uk = postUrlKey(row.creatorId, row.platform, row.url);
+        if (seenUrl.has(uk)) continue; // same reel/video already stored under another tracked account
+        seenUrl.add(uk);
+        toCreate.push(row);
+      } else if (cur.creatorId !== row.creatorId || cur.views !== row.views || cur.caption !== row.caption) {
         updates.push(prisma.artiePost.update({ where: { id: cur.id }, data: { ...row, lastSeenAt: now } }));
       }
     }
@@ -229,6 +237,43 @@ export async function syncVideos(programme: Programme = "artie"): Promise<{ matc
     },
   });
   return { matched, created: toCreate.length, updated: updates.length, unmatchedAccounts: unmatchedAccounts.length, skippedAccounts };
+}
+
+const postUrlKey = (creatorId: string, platform: string, url: string) =>
+  `${creatorId}|${platform}|${(url || "").split("?")[0].replace(/\/+$/, "").toLowerCase()}`;
+
+/**
+ * Collapse posts that are the same video stored twice (same creator + platform + URL, different tracker id).
+ * Never removes a copy that a bonus points at or that a reviewer has acted on; links from other posts are re-pointed.
+ */
+export async function dedupePosts(programme: Programme, from: Date, to: Date): Promise<number> {
+  const creators = await prisma.artieCreator.findMany({ where: { programme }, select: { id: true, instagram: true, tiktok: true, facebook: true } });
+  const handleOf = new Map(creators.map((c) => [c.id, c]));
+  const posts = await prisma.artiePost.findMany({ where: { creatorId: { in: creators.map((c) => c.id) }, publishedAt: { gte: from, lt: to } } });
+  const groups = new Map<string, typeof posts>();
+  for (const p of posts) { const k = postUrlKey(p.creatorId, p.platform, p.url); (groups.get(k) ?? groups.set(k, []).get(k)!).push(p); }
+  const dupGroups = Array.from(groups.values()).filter((g) => g.length > 1);
+  if (dupGroups.length === 0) return 0;
+
+  const ids = dupGroups.flat().map((p) => p.id);
+  const referenced = new Set((await prisma.artieBonusCandidate.findMany({ where: { primaryPostId: { in: ids } }, select: { primaryPostId: true } })).map((c) => c.primaryPostId));
+  const norm = (h: string | null | undefined) => (h ?? "").replace(/^@/, "").toLowerCase();
+  const ops: any[] = [];
+  let removed = 0;
+  for (const g of dupGroups) {
+    const protectedRow = (p: (typeof g)[number]) => referenced.has(p.id) || p.countDecision != null || p.matchSource === "manual";
+    const c = handleOf.get(g[0].creatorId);
+    const sheetHandle = norm(c ? (c as any)[g[0].platform] : "");
+    const keeper = g.find(protectedRow) ?? g.find((p) => norm(p.username) === sheetHandle) ?? [...g].sort((a, b) => a.id.localeCompare(b.id))[0];
+    for (const p of g) {
+      if (p.id === keeper.id || protectedRow(p)) continue;
+      ops.push(prisma.artiePost.updateMany({ where: { igMatchId: p.id }, data: { igMatchId: keeper.id } }));
+      ops.push(prisma.artiePost.delete({ where: { id: p.id } }));
+      removed++;
+    }
+  }
+  for (let i = 0; i < ops.length; i += 100) await prisma.$transaction(ops.slice(i, i + 100));
+  return removed;
 }
 
 // ── Cross-post matching + bonus candidates ───────────────────────────────────
@@ -326,12 +371,14 @@ export async function deriveAll(programme: Programme = "artie") {
   const cuts = await getCycleCuts(programme);
   const current = cycleFor(new Date(), ARTIE_TZ, cuts);
   const previous = shiftCycle(current, -1, ARTIE_TZ, cuts);
+  const duplicatesRemoved = await dedupePosts(programme, previous.start, current.end);
   const matches = await recomputeMatches(programme, previous.start, current.end);
   const candidates = {
     [previous.key]: await recomputeCandidates(programme, previous),
     [current.key]: await recomputeCandidates(programme, current),
   };
-  return { matches, candidates };
+  const tiers = await updateTiers(programme).catch((e) => ({ events: 0, error: String(e?.message ?? e) }));
+  return { matches, duplicatesRemoved, candidates, tiers };
 }
 
 export { inCycle };

@@ -6,6 +6,8 @@ import { paceFor, type PaceStatus } from "./pace";
 import { rankTier, type RankTier, type RankInput } from "./rank";
 import { creatorNudge, type CreatorNudge } from "./nudge";
 import { PROGRAMMES, isProgramme, type Programme } from "./programme";
+import { tierSettingsOf } from "./tierSync";
+import { standingFor, tierMessage, fmtAdjust, type TierDef } from "./tiers";
 
 // Minimal slice of the Prisma client these loaders use — lets tests inject an
 // in-memory fake to prove one creator's token can never surface another's data.
@@ -54,6 +56,18 @@ export interface ProgressBonusItem {
   previouslyShown: number | null;
 }
 
+export interface CreatorTier {
+  views: number;
+  current: { name: string; emoji: string; adjust: number; adjustLabel: string };
+  next: { name: string; emoji: string; minViews: number; adjustLabel: string } | null;
+  toNext: number;
+  pct: number;
+  daysLeft: number;
+  headline: string;
+  detail: string;
+  ladder: { key: string; name: string; emoji: string; minViews: number; adjustLabel: string; state: "reached" | "current" | "ahead" }[];
+}
+
 export interface CreatorProgress {
   /** Which client this is for, and whether it pays bonuses at all. */
   programme: { id: Programme; label: string };
@@ -67,7 +81,9 @@ export interface CreatorProgress {
   bonusCount: number; // excludes ones rejected on review
   indicativeBonus: number;
   /** videos × their per-video rate + indicative bonuses; null if there's no rate on the payroll sheet. */
-  potential: { videos: number; rate: number; base: number; bonus: number; total: number } | null;
+  potential: { videos: number; rate: number; base: number; bonus: number; tier: number; total: number } | null;
+  /** Monthly view tier (only for creators the team put on the ladder, from the ladder's first cycle). */
+  tier: CreatorTier | null;
   /** Where they are against the daily posting target (counted from their own start date). */
   pace: { expected: number; actual: number; delta: number; status: PaceStatus; perDay: number; startedThisCycle: boolean; startLabel: string | null;
     fullTarget: number; remaining: number; daysLeft: number; neededPerDay: number } | null;
@@ -138,8 +154,25 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
   const live = bonusItems.filter((b) => b.state !== "not_approved");
 
   const indicativeBonus = live.reduce((s, b) => s + b.amount, 0);
+  const ts = tierSettingsOf(settings);
+  let tier: CreatorTier | null = null;
+  if (ts.enabled && creator.tierEnabled && current.key >= ts.startKey) {
+    const agg = await db.artiePost.aggregate({ where: { creatorId: creator.id, publishedAt: { gte: current.start, lt: current.end } }, _sum: { views: true } });
+    const st = standingFor(ts.tiers, agg._sum.views ?? 0);
+    const daysLeft = Math.max(0, Math.ceil((current.end.getTime() - now.getTime()) / (24 * 3600 * 1000)));
+    const msg = tierMessage(st, daysLeft);
+    const asc = [...ts.tiers].sort((a, b) => a.minViews - b.minViews);
+    const pack = (t: TierDef) => ({ name: t.name, emoji: t.emoji, adjust: t.adjust, adjustLabel: fmtAdjust(t.adjust) });
+    tier = {
+      views: st.views, current: pack(st.tier), next: st.next ? { name: st.next.name, emoji: st.next.emoji, minViews: st.next.minViews, adjustLabel: fmtAdjust(st.next.adjust) } : null,
+      toNext: st.toNext, pct: st.pct, daysLeft, headline: msg.headline, detail: msg.detail,
+      ladder: asc.map((t) => ({ key: t.key, name: t.name, emoji: t.emoji, minViews: t.minViews, adjustLabel: fmtAdjust(t.adjust),
+        state: t.key === st.tier.key ? "current" as const : t.minViews < st.tier.minViews ? "reached" as const : "ahead" as const })),
+    };
+  }
+  const tierPay = tier?.current.adjust ?? 0;
   const potential = creator.ratePerVideo != null
-    ? (() => { const base = Math.round(counts.counted * creator.ratePerVideo! * 100) / 100; return { videos: counts.counted, rate: creator.ratePerVideo!, base, bonus: indicativeBonus, total: base + indicativeBonus }; })()
+    ? (() => { const base = Math.round(counts.counted * creator.ratePerVideo! * 100) / 100; return { videos: counts.counted, rate: creator.ratePerVideo!, base, bonus: indicativeBonus, tier: tierPay, total: base + indicativeBonus + tierPay }; })()
     : null;
 
   return {
@@ -163,6 +196,6 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
       return creatorNudge({ pace: pc, rate: creator.ratePerVideo ?? null, currency: settings?.currency ?? "USD", bonusAmount: settings?.bonusAmount ?? 50, threshold, bonusEnabled,
         cycleEndLabel: current.endLabel, best: top && top.views >= 1000 ? { views: top.views, platform: top.platform, url: top.url } : null });
     })(),
-    potential, bonusItems,
+    tier, potential, bonusItems,
   };
 }

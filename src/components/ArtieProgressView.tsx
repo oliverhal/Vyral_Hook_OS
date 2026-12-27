@@ -31,6 +31,39 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
           </div>
         </header>
 
+        {p.tier && (
+          <section className="rounded-2xl overflow-hidden border border-emerald-200 bg-white shadow-sm">
+            <div className="p-5 bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-500 text-white">
+              <p className="text-xs font-semibold uppercase tracking-wide text-white/80">Your monthly tier</p>
+              <p className="text-3xl font-black leading-tight mt-1">{p.tier.current.emoji} {p.tier.current.name}</p>
+              <p className="text-sm text-white/90 mt-1">{views(p.tier.views)} views so far this cycle · {p.tier.current.adjustLabel}</p>
+            </div>
+            <div className="p-5">
+              <p className="text-base font-bold text-slate-900 leading-snug">{p.tier.headline}</p>
+              <p className="text-sm text-slate-600 mt-1.5">{p.tier.detail}</p>
+              {p.tier.next && (
+                <div className="mt-3">
+                  <div className="h-3 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-500" style={{ width: `${Math.max(4, p.tier.pct)}%` }} />
+                  </div>
+                  <div className="flex justify-between text-[11px] text-slate-500 mt-1">
+                    <span>{p.tier.current.emoji} {p.tier.current.name}</span>
+                    <span>{p.tier.next.emoji} {p.tier.next.name} · {views(p.tier.next.minViews)}</span>
+                  </div>
+                </div>
+              )}
+              <ul className="mt-4 space-y-1.5">
+                {[...p.tier.ladder].reverse().map((t) => (
+                  <li key={t.key} className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${t.state === "current" ? "bg-emerald-50 border border-emerald-200 font-semibold text-emerald-900" : t.state === "reached" ? "text-slate-400" : "text-slate-700"}`}>
+                    <span>{t.emoji} {t.name} <span className="text-xs font-normal text-slate-400">· {t.minViews === 0 ? "start" : `${views(t.minViews)}+ views`}</span></span>
+                    <span className="text-xs">{t.adjustLabel}{t.state === "current" ? " ← you" : ""}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-slate-400 mt-3">Views from Instagram, TikTok and Facebook all count towards the same total. Your tier pay is added to (or taken from) your base rate once a month, and everyone starts fresh on the 28th.</p>
+            </div>
+          </section>
+        )}
         {p.rank && (
           <section className="rounded-2xl p-5 text-white bg-gradient-to-br from-amber-400 via-orange-400 to-rose-400 shadow-sm">
             <p className="text-2xl font-black leading-tight">
@@ -107,6 +140,7 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
             <p className="text-xs text-slate-500 mt-2">
               {p.potential.videos} unique video{p.potential.videos === 1 ? "" : "s"} × {money(p.potential.rate)} = {money(p.potential.base)}
               {p.bonusEnabled && p.potential.bonus > 0 && <> + {money(p.potential.bonus)} in bonuses</>}
+              {p.tier && p.potential.tier !== 0 && <> {p.potential.tier > 0 ? "+" : "−"} {money(Math.abs(p.potential.tier))} {p.tier.current.name} tier ({p.tier.current.adjustLabel})</>}
             </p>
           </section>
         )}

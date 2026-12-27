@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bell, MessageCircle, AtSign, Wand2, X } from "lucide-react";
+import { Bell, MessageCircle, AtSign, Wand2, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -129,11 +129,13 @@ export default function NotificationBell() {
                         "w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5",
                         n.type === "mention" && "bg-violet-100",
                         n.type === "reply" && "bg-blue-100",
-                        isSuggestion && "bg-amber-100"
+                        isSuggestion && "bg-amber-100",
+                        n.type === "tier" && "bg-emerald-100"
                       )}>
                         {n.type === "mention" && <AtSign className="w-4 h-4 text-violet-600" />}
                         {n.type === "reply" && <MessageCircle className="w-4 h-4 text-blue-600" />}
                         {isSuggestion && <Wand2 className="w-4 h-4 text-amber-600" />}
+                        {n.type === "tier" && <Trophy className="w-4 h-4 text-emerald-600" />}
                       </div>
 
                       {/* Content */}
@@ -144,12 +146,13 @@ export default function NotificationBell() {
                             {n.type === "mention" && "mentioned you in a comment"}
                             {n.type === "reply" && "replied to a thread you're on"}
                             {isSuggestion && "suggested a rewording of your hook"}
+                            {n.type === "tier" && "— creators changed tier"}
                           </span>
                         </p>
 
                         {/* Full hook text — no clipping */}
                         <div className={cn(
-                          "mt-2 px-3 py-2 rounded-lg text-sm text-slate-700 leading-relaxed",
+                          "mt-2 px-3 py-2 rounded-lg text-sm text-slate-700 leading-relaxed whitespace-pre-line",
                           !n.read && isSuggestion ? "bg-white border border-amber-100" :
                           !n.read ? "bg-white border border-blue-100" :
                           "bg-slate-50 border border-slate-100"

@@ -414,6 +414,9 @@ model ArtieSettings {
   rampMinVideos    Int       @default(5) // settled videos needed before judging a creator's typical views
   targetCreators   Int? // the headcount the client asked for; the programme goal is built on this, not on the (deliberately larger) roster
   monthlyCostPerCreator Float? // programme goal: fixed €/month creator budget per creator (from the client's pricing sheet); null = derive from average rate
+  tiersEnabled     Boolean? // monthly view-tier ladder on for this programme
+  tierConfig       String? // JSON [{key,name,emoji,minViews,adjust}] — null = built-in defaults
+  tierStartKey     String? // first cycle key (YYYY-MM it ends) the ladder applies to — null = 2027-01
   cycleCutoffs     String? // JSON { "YYYY-MM": lastCountedDay } — overrides the standard 28th close for the cycle ENDING that month
   currency         String    @default("USD")
   lastRosterSyncAt DateTime?
@@ -445,6 +448,10 @@ model ArtieCreator {
   reviewDecidedAt   DateTime?
   reviewDecidedBy   String?
   reviewSnoozeUntil DateTime? // a 'keep' hides the creator from 'needs a decision' until then
+  tierEnabled       Boolean? // on the monthly view-tier ladder (Pazi): true = in, null/false = out
+  lastTierKey       String? // tier seen at the last sync, within lastTierCycle
+  lastTierCycle     String?
+  lastFinalTierKey  String? // tier they finished the last completed cycle in
   accessToken    String                @unique // the creator's private link
   posts          ArtiePost[]
   candidates     ArtieBonusCandidate[]
@@ -476,6 +483,22 @@ model ArtiePost {
 
   @@unique([platform, platformVideoId])
   @@index([creatorId, publishedAt])
+}
+
+model ArtieTierEvent {
+  id        String   @id @default(cuid())
+  programme String   @default("pazi")
+  creatorId String
+  creatorName String
+  cycleKey  String
+  kind      String // moved (mid-cycle) | final (cycle closed)
+  fromTier  String?
+  toTier    String
+  direction String // up | down | same | first
+  views     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([programme, createdAt])
 }
 
 model ArtieBonusCandidate {

@@ -67,9 +67,9 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
         {p.rank && (
           <section className="rounded-2xl p-5 text-white bg-gradient-to-br from-amber-400 via-orange-400 to-rose-400 shadow-sm">
             <p className="text-2xl font-black leading-tight">
-              {p.rank.tier === 10 ? "🏆 You’re in the top 10%" : p.rank.tier === 25 ? "⭐ You’re in the top 25%" : "👍 You’re in the top half"} of Artie creators this cycle
+              {p.rank.tier === 10 ? "🏆 You’re in the top 10%" : p.rank.tier === 25 ? "⭐ You’re in the top 25%" : "👍 You’re in the top half"} of {p.programme.label} creators this cycle
             </p>
-            <p className="text-sm text-white/90 mt-1.5">Based on the views your videos are getting each day since you started, compared with every active Artie creator.</p>
+            <p className="text-sm text-white/90 mt-1.5">Based on the views your videos are getting each day since you started, compared with every active {p.programme.label} creator.</p>
           </section>
         )}
         {p.nudge && (
@@ -127,8 +127,8 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
               {p.pace.startedThisCycle && p.pace.startLabel && <> — counted from your first post on {p.pace.startLabel}</>}.
             </p>
             <p className="text-sm text-slate-700 mt-2">
-              {p.pace.status === "behind" ? `The target is ${p.pace.perDay} videos a day, counted from your first day.`
-                : p.pace.status === "just_started" ? "Welcome aboard! Your target starts from your first day." : `The target is ${p.pace.perDay} videos a day.`}
+              {p.pace.status === "behind" ? `The target is ${p.pace.perDay} video${p.pace.perDay === 1 ? "" : "s"} a day, counted from your first day.`
+                : p.pace.status === "just_started" ? "Welcome aboard! Your target starts from your first day." : `The target is ${p.pace.perDay} video${p.pace.perDay === 1 ? "" : "s"} a day.`}
             </p>
           </section>
         )}

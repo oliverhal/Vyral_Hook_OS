@@ -130,7 +130,7 @@ export default function ArtieDashboardContent({ initialCycle = "", programme = "
   function nudgeFor(row: Row, map: Record<string, string>): string | null {
     if (!data || !map[row.id]) return null;
     return nudgeMessage({
-      firstName: row.name.split(" ")[0], link: map[row.id], pace: row.pace, rate: row.ratePerVideo, currency: data.settings.currency,
+      firstName: row.name.split(" ")[0], link: map[row.id], programmeLabel: data.programme?.label, pace: row.pace, rate: row.ratePerVideo, currency: data.settings.currency,
       bonusAmount: data.settings.bonusAmount, threshold: data.settings.bonusThreshold, bonusEnabled: data.bonusEnabled !== false, cycleEndLabel: data.cycle.endLabel, best: null,
     });
   }

@@ -99,11 +99,11 @@ export function creatorNudge(i: NudgeInput): CreatorNudge | null {
 }
 
 /** Plain-text message a reviewer can paste into Slack/WhatsApp/email. */
-export function nudgeMessage(i: NudgeInput & { firstName: string; link: string }): string | null {
+export function nudgeMessage(i: NudgeInput & { firstName: string; link: string; programmeLabel?: string }): string | null {
   const n = creatorNudge(i);
   if (!n) return null;
   return [
-    `Hi ${i.firstName}! Quick check-in on your Artie posting 👋`,
+    `Hi ${i.firstName}! Quick check-in on your ${i.programmeLabel ?? "Artie"} posting 👋`,
     "",
     ...n.points.map((x) => `• ${x}`),
     ...(n.best ? [`• ${n.best.label}`] : []),

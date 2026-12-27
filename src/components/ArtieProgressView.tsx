@@ -88,7 +88,7 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
           </section>
         )}
         {p.pace && p.pace.status === "on_track" && (
-          <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900"><strong>You’re on track</strong> — {p.pace.actual} of {p.pace.expected} videos expected so far. Keep it up!</section>
+          <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900"><strong>You’re on track</strong> — {p.pace.actual} of {p.pace.expected} video{p.pace.expected === 1 ? "" : "s"} expected so far. Keep it up!</section>
         )}
         {p.pace && p.pace.status === "ahead" && (
           <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><strong>You’re ahead of schedule</strong> — {p.pace.actual} videos against {p.pace.expected} expected so far. Great work! 🎉</section>
@@ -123,7 +123,7 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
                 style={{ width: `${Math.min(100, Math.round((p.pace.actual / Math.max(1, p.pace.expected)) * 100))}%` }} />
             </div>
             <p className="text-xs text-slate-500 mt-2">
-              <strong className="text-slate-700">{p.pace.actual}</strong> of <strong className="text-slate-700">{p.pace.expected}</strong> videos expected so far at {p.pace.perDay} a day
+              <strong className="text-slate-700">{p.pace.actual}</strong> of <strong className="text-slate-700">{p.pace.expected}</strong> video{p.pace.expected === 1 ? "" : "s"} expected so far at {p.pace.perDay} a day
               {p.pace.startedThisCycle && p.pace.startLabel && <> — counted from your first post on {p.pace.startLabel}</>}.
             </p>
             <p className="text-sm text-slate-700 mt-2">

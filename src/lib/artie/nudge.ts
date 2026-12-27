@@ -81,7 +81,7 @@ export function creatorNudge(i: NudgeInput): CreatorNudge | null {
     : f.severity === "behind" ? "You’re behind schedule — and it’s costing you"
     : "You’re close — a few more videos gets you back on track";
 
-  const points: string[] = [`You’ve posted ${p.actual} videos but need to be at ${p.expected} by now — that’s ${f.behindBy} behind.`];
+  const points: string[] = [`You’ve posted ${p.actual} video${p.actual === 1 ? "" : "s"} but need to be at ${p.expected} by now — that’s ${f.behindBy} behind.`];
   if (f.missed != null) points.push(`At ${m(i.rate as number)} a video, that’s ${m(f.missed)} you haven’t earned yet.`);
   // Never ask for more than the agreed daily pace — if catching up fully would take more, say so honestly
   // instead of pushing a faster rate.

@@ -94,6 +94,11 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
             {p.pace?.startedThisCycle && p.pace.startLabel && <p className="mt-2.5 text-xs text-rose-900/70">Counted from your first post on {p.pace.startLabel}.</p>}
           </section>
         )}
+        {p.crossPost.missingOn && (
+          <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-900">
+            <strong>{p.crossPost.gap} video{p.crossPost.gap === 1 ? "" : "s"} not cross-posted</strong> — you have {p.crossPost.instagram} on Instagram and {p.crossPost.tiktok} on TikTok. Post {p.crossPost.gap === 1 ? "that one" : "those"} on {p.crossPost.missingOn === "tiktok" ? "TikTok" : "Instagram"} too so both accounts match.
+          </section>
+        )}
         {p.pace && p.pace.status === "on_track" && (
           <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900"><strong>You’re on track</strong> — {p.pace.actual} of {p.pace.expected} video{p.pace.expected === 1 ? "" : "s"} expected so far. Keep it up!</section>
         )}

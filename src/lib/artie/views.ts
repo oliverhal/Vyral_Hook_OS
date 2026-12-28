@@ -82,6 +82,8 @@ export interface CreatorProgress {
   prevKey: string | null;
   nextKey: string | null;
   backToCurrent: boolean;
+  /** Instagram vs TikTok video counts, so a creator can see videos that weren't cross-posted. */
+  crossPost: { instagram: number; tiktok: number; missingOn: "instagram" | "tiktok" | null; gap: number };
   countedVideos: number;
   bonusThreshold: number;
   bonusCount: number; // excludes ones rejected on review
@@ -129,6 +131,13 @@ async function tierFor(db: Db, programme: Programme, creatorId: string, cycle: C
 }
 
 /** Creators can look back through any cycle from this one on; earlier ones weren't checked. */
+/** The payroll sheet puts a flag (and sometimes a letter) before the name: "🇨🇦 Kate …", "A 🇩🇪 Ariane …". Creators should see just the name. */
+const NAME_PREFIX = new RegExp("^\\s*(?:[A-Za-z]\\s+(?=[\\u{1F1E6}-\\u{1F1FF}]))?[\\u{1F1E6}-\\u{1F1FF}\\p{Extended_Pictographic}\\uFE0F\\u200D\\s]+", "u");
+export function cleanCreatorName(raw: string): string {
+  const n = raw.replace(NAME_PREFIX, "").trim();
+  return n || raw.trim();
+}
+
 export const FIRST_CREATOR_CYCLE = "2026-12";
 
 export async function getCreatorProgress(token: string, db: Db = prisma, now = new Date(), cycleKey?: string | null): Promise<CreatorProgress | null> {
@@ -193,9 +202,13 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
 
   return {
     programme: { id: programme, label: PROGRAMMES[programme].label }, bonusEnabled,
-    name: creator.name, avatarUrl: creator.avatarUrl ?? null, currency: settings?.currency ?? "USD",
+    name: cleanCreatorName(creator.name), avatarUrl: creator.avatarUrl ?? null, currency: settings?.currency ?? "USD",
     cycle: { key: current.key, startLabel: current.startLabel, endLabel: current.endLabel },
     isPast, prevKey: olderKey >= FIRST_CREATOR_CYCLE ? olderKey : null, nextKey: isPast ? (newerKey >= live.key ? null : newerKey) : null, backToCurrent: isPast,
+    crossPost: (() => {
+      const ig = counts.perPlatform.instagram ?? 0, tt = counts.perPlatform.tiktok ?? 0;
+      return { instagram: ig, tiktok: tt, missingOn: ig === tt ? null : ig > tt ? "tiktok" as const : "instagram" as const, gap: Math.abs(ig - tt) };
+    })(),
     countedVideos: counts.counted, bonusThreshold: threshold,
     bonusCount: liveItems.length, indicativeBonus,
     pace: (isPast || settings?.showPaceToCreators === false) ? null : (() => {

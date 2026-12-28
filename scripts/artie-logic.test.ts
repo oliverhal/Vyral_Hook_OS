@@ -564,5 +564,7 @@ ok(trackingOverride(RO(200, [rp("tiktok", 800, 3)]), { trackedPlatforms: null, h
   ok(m.missing.join() === "Kevin", "unknown names are reported");
 }
 
+import { cleanCreatorName } from "@/lib/artie/views";
+ok(cleanCreatorName("🇨🇦 Kate Windston Meagher") === "Kate Windston Meagher" && cleanCreatorName("A 🇩🇪 Ariane Daniel") === "Ariane Daniel" && cleanCreatorName("Plain Name") === "Plain Name", "creator names lose the flag / letter prefix");
 console.log(failed ? `\n${failed} FAILED` : "\nall passed");
 process.exit(failed ? 1 : 0);

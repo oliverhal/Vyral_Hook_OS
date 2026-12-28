@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cycleFor, shiftCycle, parseCuts, ARTIE_TZ, type Cycle } from "./cycle";
+import { cycleFor, cycleByKey, shiftCycle, parseCuts, ARTIE_TZ, type Cycle } from "./cycle";
 import { countVideos, type CountPost, type CountMode } from "./bonus";
 import { paceFor, type PaceStatus } from "./pace";
 import { rankTier, type RankTier, type RankInput } from "./rank";
@@ -76,6 +76,12 @@ export interface CreatorProgress {
   avatarUrl: string | null;
   currency: string;
   cycle: { key: string; startLabel: string; endLabel: string };
+  /** Viewing the previous cycle (read-only recap: no pace, nudge or rank). */
+  isPast: boolean;
+  /** Cycle links: older (not before FIRST_CREATOR_CYCLE) and newer (when viewing a past cycle). */
+  prevKey: string | null;
+  nextKey: string | null;
+  backToCurrent: boolean;
   countedVideos: number;
   bonusThreshold: number;
   bonusCount: number; // excludes ones rejected on review
@@ -122,7 +128,10 @@ async function tierFor(db: Db, programme: Programme, creatorId: string, cycle: C
   return rankTier(inputs, creatorId);
 }
 
-export async function getCreatorProgress(token: string, db: Db = prisma, now = new Date()): Promise<CreatorProgress | null> {
+/** Creators can look back through any cycle from this one on; earlier ones weren't checked. */
+export const FIRST_CREATOR_CYCLE = "2026-12";
+
+export async function getCreatorProgress(token: string, db: Db = prisma, now = new Date(), cycleKey?: string | null): Promise<CreatorProgress | null> {
   if (!token || token.length < 20) return null;
   const creator = await db.artieCreator.findUnique({ where: { accessToken: token } });
   if (!creator || !creator.active) return null;
@@ -134,7 +143,14 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
   const threshold = settings?.bonusThreshold ?? 100000;
   const mode: CountMode = settings?.countMode === "instagram" ? "instagram" : "unique";
 
-  const current = cycleFor(now, ARTIE_TZ, parseCuts(settings?.cycleCutoffs));
+  const cuts = parseCuts(settings?.cycleCutoffs);
+  const live = cycleFor(now, ARTIE_TZ, cuts);
+  // Any earlier cycle can be viewed, back to FIRST_CREATOR_CYCLE (older ones haven't been checked).
+  const asked = cycleKey && cycleKey >= FIRST_CREATOR_CYCLE && cycleKey < live.key ? cycleByKey(cycleKey, ARTIE_TZ, cuts) : null;
+  const isPast = !!asked;
+  const current = asked ?? live;
+  const olderKey = shiftCycle(current, -1, ARTIE_TZ, cuts).key;
+  const newerKey = shiftCycle(current, 1, ARTIE_TZ, cuts).key;
   const firstPostAt = (await firstPostDates(db, [creator.id])).get(creator.id) ?? null;
   const { posts, candidates, counts } = await loadCreatorCycle(db, creator.id, current, mode);
   const postById = new Map(posts.map((p) => [p.id, p]));
@@ -151,12 +167,12 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
     });
   }
   if (!bonusEnabled) bonusItems.length = 0; // no bonuses for this programme — never surface any
-  const live = bonusItems.filter((b) => b.state !== "not_approved");
+  const liveItems = bonusItems.filter((b) => b.state !== "not_approved");
 
-  const indicativeBonus = live.reduce((s, b) => s + b.amount, 0);
+  const indicativeBonus = liveItems.reduce((s, b) => s + b.amount, 0);
   const ts = tierSettingsOf(settings);
   let tier: CreatorTier | null = null;
-  if (ts.enabled && creator.tierEnabled && current.key >= ts.startKey) {
+  if (!isPast && ts.enabled && creator.tierEnabled && current.key >= ts.startKey) {
     const agg = await db.artiePost.aggregate({ where: { creatorId: creator.id, publishedAt: { gte: current.start, lt: current.end } }, _sum: { views: true } });
     const st = standingFor(ts.tiers, agg._sum.views ?? 0);
     const daysLeft = Math.max(0, Math.ceil((current.end.getTime() - now.getTime()) / (24 * 3600 * 1000)));
@@ -179,17 +195,18 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
     programme: { id: programme, label: PROGRAMMES[programme].label }, bonusEnabled,
     name: creator.name, avatarUrl: creator.avatarUrl ?? null, currency: settings?.currency ?? "USD",
     cycle: { key: current.key, startLabel: current.startLabel, endLabel: current.endLabel },
+    isPast, prevKey: olderKey >= FIRST_CREATOR_CYCLE ? olderKey : null, nextKey: isPast ? (newerKey >= live.key ? null : newerKey) : null, backToCurrent: isPast,
     countedVideos: counts.counted, bonusThreshold: threshold,
-    bonusCount: live.length, indicativeBonus,
-    pace: (settings?.showPaceToCreators === false) ? null : (() => {
+    bonusCount: liveItems.length, indicativeBonus,
+    pace: (isPast || settings?.showPaceToCreators === false) ? null : (() => {
       const perDay = settings?.videosPerDay ?? 2;
       const p = paceFor({ counted: counts.counted, cycle: current, firstPostAt, now, perDay });
       return { expected: p.expected, actual: p.actual, delta: p.delta, status: p.status, perDay, startedThisCycle: p.startedThisCycle,
         fullTarget: p.fullTarget, remaining: p.remaining, daysLeft: p.daysLeft, neededPerDay: p.neededPerDay,
         startLabel: p.startedThisCycle && firstPostAt ? firstPostAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" }) : null };
     })(),
-    rank: settings?.showRankToCreators === false ? null : await tierFor(db, programme, creator.id, current, now).then((tier) => (tier ? { tier } : null)),
-    nudge: settings?.showPaceToCreators === false ? null : (() => {
+    rank: (isPast || settings?.showRankToCreators === false) ? null : await tierFor(db, programme, creator.id, current, now).then((tier) => (tier ? { tier } : null)),
+    nudge: (isPast || settings?.showPaceToCreators === false) ? null : (() => {
       const perDay = settings?.videosPerDay ?? 2;
       const pc = paceFor({ counted: counts.counted, cycle: current, firstPostAt, now, perDay });
       const top = posts.reduce<typeof posts[number] | null>((m, x) => (!m || x.views > m.views ? x : m), null);

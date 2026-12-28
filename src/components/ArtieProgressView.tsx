@@ -26,8 +26,15 @@ export default function ArtieProgressView({ progress: p }: { progress: CreatorPr
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{p.programme.label} creator progress</p>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 break-words">Hi {first} 👋</h1>
             <p className="text-sm text-slate-500 mt-0.5">
-              Current cycle: <strong className="text-slate-700">{p.cycle.startLabel} → {p.cycle.endLabel}</strong>
+              {p.isPast ? "Past cycle" : "Current cycle"}: <strong className="text-slate-700">{p.cycle.startLabel} → {p.cycle.endLabel}</strong>
             </p>
+            {(p.prevKey || p.nextKey || p.backToCurrent) && (
+              <p className="text-xs mt-1 flex flex-wrap gap-x-3">
+                {p.prevKey && <a href={`?cycle=${p.prevKey}`} className="text-sky-700 font-semibold underline">← Earlier cycle</a>}
+                {p.nextKey && <a href={`?cycle=${p.nextKey}`} className="text-sky-700 font-semibold underline">Later cycle →</a>}
+                {p.backToCurrent && <a href="?" className="text-sky-700 font-semibold underline">Current cycle</a>}
+              </p>
+            )}
           </div>
         </header>
 

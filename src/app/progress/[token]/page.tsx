@@ -14,8 +14,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f8fafc" };
 
-export default async function ProgressPage({ params }: { params: { token: string } }) {
-  const progress = await getCreatorProgress(params.token);
+export default async function ProgressPage({ params, searchParams }: { params: { token: string }; searchParams: { cycle?: string } }) {
+  const progress = await getCreatorProgress(params.token, undefined, undefined, typeof searchParams?.cycle === "string" ? searchParams.cycle : null);
   if (!progress) notFound();
   return <ArtieProgressView progress={progress} />;
 }

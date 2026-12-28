@@ -283,9 +283,10 @@ ok(unknown[0].flags.includes("ig_views_may_include_fb") && unknown[0].flags.incl
 const tiktokOnly = Array.from({ length: 31 }, (_, i) => P("t" + i, "tiktok", 1000 + i));
 ok(countVideos(tiktokOnly).counted === 31 && countVideos(tiktokOnly).needsReview.length === 0, "unique mode: a creator with 31 TikToks and no Instagram counts 31 (not 0)");
 ok(countVideos(tiktokOnly, "instagram").counted === 0, "instagram mode: the same creator counts 0");
+// unique mode = max posts on any one platform (creators cross-post everything)
 const mixed = [P("ig1", "instagram", 1), P("tt1", "tiktok", 1, "ig1"), P("fb1", "facebook", 1, "ig1"), P("ig2", "instagram", 1), P("tt2", "tiktok", 1, "ig2"), P("tt3", "tiktok", 1), P("fb9", "facebook", 1)];
-ok(countVideos(mixed).counted === 4, "unique mode: 2 cross-posted videos (3+2 posts) + a TikTok-only + a Facebook-only = 4 unique videos");
-ok(countVideos([...mixed, P("tt4", "tiktok", 1, null, "ignore")]).counted === 4, "unique mode: a reviewer's 'ignore' still excludes a post");
+ok(countVideos(mixed).counted === 3, "unique mode: count = the busiest platform (TikTok has 3 posts here), cross-posted or not");
+ok(countVideos([...mixed, P("tt4", "tiktok", 1, null, "ignore")]).counted === 3, "unique mode: a reviewer's 'ignore' still excludes a post (TikTok 4 → 3 live)");
 ok(countVideos(mixed, "instagram").counted === 2, "instagram mode: only the 2 Instagram videos");
 
 // ── IG + FB: different views = awarded twice, similar views = investigate ──

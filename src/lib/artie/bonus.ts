@@ -77,12 +77,14 @@ export function countVideos(posts: CountPost[], mode: CountMode = "unique"): Cou
 
   const tracked = ["instagram", "tiktok", "facebook"].filter((pl) => perPlatform[pl] > 0);
   const discrepancy = tracked.length > 1 && new Set(tracked.map((pl) => perPlatform[pl])).size > 1;
-  // Creators cross-post the same videos everywhere, so the number of unique videos is the count on their
-  // busiest platform. Pairing posts one by one misses cross-posts made hours/days apart and overcounts.
+  // Creators cross-post the same videos everywhere, so the number of unique videos is the count on the busier of
+  // Instagram and TikTok. Facebook is left out on purpose: creators are asked to repost only their most viral videos
+  // there, so its count says nothing about how many videos they made. Pairing posts one by one misses cross-posts
+  // made hours/days apart and overcounts.
   if (mode === "unique") {
-    const live: Record<string, number> = {};
-    for (const p of posts) if (p.countDecision !== "ignore") live[p.platform] = (live[p.platform] ?? 0) + 1;
-    counted = Math.max(0, ...Object.values(live));
+    const live: Record<string, number> = { instagram: 0, tiktok: 0 };
+    for (const p of posts) if (p.countDecision !== "ignore" && p.platform in live) live[p.platform]++;
+    counted = Math.max(live.instagram, live.tiktok);
   }
   return { counted, perPlatform, needsReview, discrepancy };
 }

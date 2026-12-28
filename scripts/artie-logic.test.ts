@@ -283,10 +283,12 @@ ok(unknown[0].flags.includes("ig_views_may_include_fb") && unknown[0].flags.incl
 const tiktokOnly = Array.from({ length: 31 }, (_, i) => P("t" + i, "tiktok", 1000 + i));
 ok(countVideos(tiktokOnly).counted === 31 && countVideos(tiktokOnly).needsReview.length === 0, "unique mode: a creator with 31 TikToks and no Instagram counts 31 (not 0)");
 ok(countVideos(tiktokOnly, "instagram").counted === 0, "instagram mode: the same creator counts 0");
-// unique mode = max posts on any one platform (creators cross-post everything)
+// unique mode = the busier of Instagram and TikTok (Facebook never counts towards it)
 const mixed = [P("ig1", "instagram", 1), P("tt1", "tiktok", 1, "ig1"), P("fb1", "facebook", 1, "ig1"), P("ig2", "instagram", 1), P("tt2", "tiktok", 1, "ig2"), P("tt3", "tiktok", 1), P("fb9", "facebook", 1)];
-ok(countVideos(mixed).counted === 3, "unique mode: count = the busiest platform (TikTok has 3 posts here), cross-posted or not");
+ok(countVideos(mixed).counted === 3, "unique mode: count = the busier of Instagram/TikTok (TikTok has 3 posts here)");
 ok(countVideos([...mixed, P("tt4", "tiktok", 1, null, "ignore")]).counted === 3, "unique mode: a reviewer's 'ignore' still excludes a post (TikTok 4 → 3 live)");
+const fbHeavy = [P("i1", "instagram", 1), P("i2", "instagram", 1), P("t1", "tiktok", 1), ...Array.from({ length: 9 }, (_, i) => P("f" + i, "facebook", 1))];
+ok(countVideos(fbHeavy).counted === 2, "unique mode: 9 Facebook reposts don't raise the count (IG 2, TikTok 1 → 2)");
 ok(countVideos(mixed, "instagram").counted === 2, "instagram mode: only the 2 Instagram videos");
 
 // ── IG + FB: different views = awarded twice, similar views = investigate ──

@@ -218,7 +218,7 @@ export async function getCreatorProgress(token: string, db: Db = prisma, now = n
         fullTarget: p.fullTarget, remaining: p.remaining, daysLeft: p.daysLeft, neededPerDay: p.neededPerDay,
         startLabel: p.startedThisCycle && firstPostAt ? firstPostAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" }) : null };
     })(),
-    rank: (isPast || settings?.showRankToCreators === false) ? null : await tierFor(db, programme, creator.id, current, now).then((tier) => (tier ? { tier } : null)),
+    rank: settings?.showRankToCreators === false ? null : await tierFor(db, programme, creator.id, current, now).then((tier) => (tier ? { tier } : null)),
     nudge: (isPast || settings?.showPaceToCreators === false) ? null : (() => {
       const perDay = settings?.videosPerDay ?? 2;
       const pc = paceFor({ counted: counts.counted, cycle: current, firstPostAt, now, perDay });
